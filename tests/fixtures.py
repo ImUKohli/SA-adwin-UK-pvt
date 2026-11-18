@@ -15,9 +15,9 @@ START = "2017-02-27"  # a Monday
 INJECT_CFG = {
     "severities": [0.20, 0.35, 0.50],
     "durations_min": [15, 30, 60],
-    "onset_types": ["sudden", "gradual"],
-    "per_station_week": 2,
-    "min_gap_hours": 24,
+    "shapes": ["step", "ramp", "queue", "stop_and_go", "jam"],
+    "per_station_week": 6,
+    "min_gap_hours": 12,
     "peak_fraction": 0.5,
     "recovery_steps": 3,
 }

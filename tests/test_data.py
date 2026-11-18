@@ -7,7 +7,7 @@ from fixtures import INJECT_CFG, SPLIT, START, make_long, make_wide
 
 from sa_adwin.contracts import Signal
 from sa_adwin.data import ingest
-from sa_adwin.data.inject import inject, is_peak, profile
+from sa_adwin.data.inject import SHAPES, drop_fractions, inject, is_peak
 from sa_adwin.data.split import split, week_number
 from sa_adwin.data.stream import replay, run_stream
 
@@ -57,22 +57,53 @@ def test_split_weeks_are_disjoint_and_complete():
 
 
 # --- S3 inject -----------------------------------------------------------
-def test_profile_shapes():
-    f = profile(3, 0.5, "sudden", recovery_steps=3)
-    assert np.allclose(f, [0.5, 0.5, 0.5, 0.625, 0.75, 0.875])
-    g = profile(6, 0.35, "gradual", recovery_steps=0)
-    assert g[0] > g[1] > g[2] and np.allclose(g[2:], 0.65)
+def _drop(shape, speeds=None, n=6, s=0.5, rec=3, ff=60.0):
+    speeds = np.full(n + rec, 60.0) if speeds is None else speeds
+    return drop_fractions(shape, speeds, n, s, rec, ff)
+
+
+def test_drop_shapes():
+    assert np.allclose(_drop("step", n=3), [0.5, 0.5, 0.5, 0.375, 0.25, 0.125])
+    ramp = _drop("ramp", rec=0)
+    assert ramp[0] < ramp[1] < ramp[2] and np.allclose(ramp[2:], 0.5)
+    queue = _drop("queue", rec=0)
+    assert (
+        np.all(np.diff(queue) > 0) and np.isclose(queue[0], 0.5 / 3) and np.isclose(queue[-1], 0.5)
+    )
+    assert np.allclose(_drop("stop_and_go", rec=0), [0.5, 0.25] * 3)
+    with pytest.raises(ValueError):
+        _drop("teleport")
+
+
+def test_jam_shape_caps_speed_but_stays_visible_in_slow_traffic():
+    fast, slow = np.full(9, 70.0), np.full(9, 30.0)
+    d_fast, d_slow = _drop("jam", fast, ff=65), _drop("jam", slow, ff=65)
+    assert np.allclose((fast * (1 - d_fast))[:6], 0.5 * 65)  # pulled to jam speed
+    assert np.allclose(d_slow[:6], 0.25)  # already below jam speed: still drops s/2
+    assert np.all(d_slow[6:] < d_slow[5]) and np.all(d_slow > 0)
 
 
 def test_inject_labels_follow_rules():
     test = split(make_long(n_stations=3), START, SPLIT)["test"]
     series, labels = inject(test, INJECT_CFG, seed=1, start=START)
-    assert len(labels) == 3 * 3 * 2  # stations x weeks x per_station_week
+    assert len(labels) == 3 * 3 * 6  # stations x weeks x per_station_week
     assert set(labels["severity"]) <= {0.2, 0.35, 0.5}
     assert labels["peak"].mean() == 0.5
     assert is_peak(pd.DatetimeIndex(labels.loc[labels["peak"], "onset"])).all()
     for _, g in labels.groupby("station"):
-        assert (g["onset"].diff().dropna() >= pd.Timedelta(hours=24)).all()
+        assert (g["onset"].diff().dropna() >= pd.Timedelta(hours=12)).all()
+        counts = g["shape"].value_counts().reindex(SHAPES, fill_value=0)
+        assert counts.max() - counts.min() <= 1  # shapes balanced per station
+
+
+def test_inject_never_touches_imputed_readings():
+    test = split(make_long(n_stations=2), START, SPLIT)["validation"].reset_index(drop=True)
+    test.loc[test.index % 3 == 0, "imputed"] = True  # most windows now contain an imputed step
+    test.loc[test["ts"].dt.dayofweek >= 3, "imputed"] = False  # leave Thu-Sun clean
+    series, labels = inject(test, INJECT_CFG, seed=2, start=START)
+    merged = series.merge(test[["station", "ts", "imputed"]], on=["station", "ts"])
+    assert len(labels) > 0
+    assert not (merged["injected"] & merged["imputed_y"]).any()
 
 
 def test_inject_changes_only_incident_windows_and_is_seeded():
@@ -137,8 +168,8 @@ def test_injection_plot_is_reproducible_and_balanced():
 
     long = split(make_long(n_stations=3), START, SPLIT)["validation"]
     injected, labels = inject(long, INJECT_CFG, seed=3, start=START)
-    a, b = pick_incidents(labels, 4, seed=0), pick_incidents(labels, 4, seed=0)
+    a, b = pick_incidents(labels, 1, seed=0), pick_incidents(labels, 1, seed=0)
     pd.testing.assert_frame_equal(a, b)
-    assert a["peak"].sum() == 2
-    fig = plot_injections(long, injected, a, ncols=2)
-    assert len([ax for ax in fig.axes if ax.lines]) == 4
+    assert not a.duplicated(["shape", "peak"]).any() and a["peak"].any() and (~a["peak"]).any()
+    fig = plot_injections(long, injected, a)
+    assert len([ax for ax in fig.axes if ax.lines]) == len(a)

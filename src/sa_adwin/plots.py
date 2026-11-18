@@ -22,17 +22,14 @@ import yaml  # noqa: E402
 CONTEXT = pd.Timedelta(hours=2)
 
 
-def pick_incidents(labels: pd.DataFrame, n: int, seed: int) -> pd.DataFrame:
-    """n incidents, half peak and half off-peak where possible, chosen reproducibly."""
+def pick_incidents(labels: pd.DataFrame, per_group: int, seed: int) -> pd.DataFrame:
+    """`per_group` incidents for every (shape, peak) pair, chosen reproducibly."""
     rng = np.random.default_rng(seed)
-    n_peak = min(n // 2, int(labels["peak"].sum()))
     parts = [
-        labels[labels["peak"] == flag].iloc[
-            rng.choice(int((labels["peak"] == flag).sum()), size=k, replace=False)
-        ]
-        for flag, k in [(True, n_peak), (False, min(n - n_peak, int((~labels["peak"]).sum())))]
+        g.iloc[rng.choice(len(g), size=min(per_group, len(g)), replace=False)]
+        for _, g in labels.groupby(["shape", "peak"], sort=True)
     ]
-    return pd.concat(parts).sort_values(["station", "onset"]).reset_index(drop=True)
+    return pd.concat(parts).sort_values(["shape", "peak"]).reset_index(drop=True)
 
 
 def plot_injections(
@@ -51,7 +48,7 @@ def plot_injections(
             ax.plot(s["ts"], s["speed"], label=label, **kw)
         ax.axvspan(inc.onset, inc.end, color="tab:red", alpha=0.12)
         ax.set_title(
-            f"{inc.station} · {inc.severity:.0%} · {inc.onset_type} · "
+            f"{inc.shape} · {inc.severity:.0%} · {inc.station} · "
             f"{'peak' if inc.peak else 'off-peak'}\n{inc.onset:%a %b %d %H:%M}",
             fontsize=8,
         )
@@ -72,7 +69,7 @@ def _injections(cfg: dict) -> Path:
     labels = pd.read_csv(proc / f"labels_validation_seed{seed}.csv", parse_dates=["onset", "end"])
     labels["station"] = labels["station"].astype(str)
     injected = pd.read_parquet(proc / f"validation_seed{seed}.parquet")
-    picked = pick_incidents(labels, f["n_injections"], f["seed"])
+    picked = pick_incidents(labels, f["per_group"], f["seed"])
     original = pd.concat(
         pd.read_parquet(proc / "stations" / f"{s}.parquet") for s in picked["station"].unique()
     )

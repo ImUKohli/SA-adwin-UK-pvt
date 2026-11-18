@@ -20,9 +20,9 @@ split:                        # week numbers are 1-based, Monday-start
 inject:
   severities: [0.20, 0.35, 0.50]
   durations_min: [15, 30, 60]
-  onset_types: [sudden, gradual]
-  per_station_week: 2
-  min_gap_hours: 24
+  shapes: [step, ramp, queue, stop_and_go, jam]
+  per_station_week: 6         # 30 stations -> 180 per week
+  min_gap_hours: 12           # keeps ADWIN/HW from still reacting to the last one
   peak_fraction: 0.5
   recovery_steps: 3
   seeds_validation: [101]               # seed set A
@@ -30,5 +30,5 @@ inject:
 
 figures:
   seed: 7                     # which incidents get plotted (reproducible)
-  n_injections: 10
+  per_group: 1                # incidents per (shape, peak) -> 10 panels
   out_dir: runs/figures

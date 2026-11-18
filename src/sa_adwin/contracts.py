@@ -48,11 +48,11 @@ class Incident:
     onset: pd.Timestamp
     end: pd.Timestamp
     severity: float
-    onset_type: str  # "sudden" or "gradual"
+    shape: str  # step | ramp | queue | stop_and_go | jam (see data/inject.py)
     peak: bool
 
 
-LABEL_COLUMNS = ["station", "onset", "end", "severity", "onset_type", "peak"]
+LABEL_COLUMNS = ["station", "onset", "end", "severity", "shape", "peak"]
 
 
 class Detector(Protocol):
