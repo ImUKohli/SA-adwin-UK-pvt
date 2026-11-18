@@ -27,3 +27,8 @@ inject:
   recovery_steps: 3
   seeds_validation: [101]               # seed set A
   seeds_test: [201, 202, 203, 204, 205] # seed set B
+
+figures:
+  seed: 7                     # which incidents get plotted (reproducible)
+  n_injections: 10
+  out_dir: runs/figures

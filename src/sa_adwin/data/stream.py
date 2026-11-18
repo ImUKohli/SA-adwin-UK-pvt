@@ -17,8 +17,10 @@ def replay(long: pd.DataFrame) -> Iterator[Record]:
     """Yield Records ordered by (timestamp, station), skipping missing speeds."""
     df = long.dropna(subset=["speed"]).sort_values(["ts", "station"], kind="stable")
     imputed = df["imputed"] if "imputed" in df else pd.Series(False, index=df.index)
-    for station, ts, speed, imp in zip(df["station"], df["ts"], df["speed"], imputed):
-        yield Record(station=str(station), ts=pd.Timestamp(ts), speed=float(speed), imputed=bool(imp))
+    for station, ts, speed, imp in zip(df["station"], df["ts"], df["speed"], imputed, strict=True):
+        yield Record(
+            station=str(station), ts=pd.Timestamp(ts), speed=float(speed), imputed=bool(imp)
+        )
 
 
 def run_stream(stream: Iterable[Record], make_detector, method: str) -> list[Signal]:

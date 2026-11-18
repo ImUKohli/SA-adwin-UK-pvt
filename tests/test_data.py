@@ -129,3 +129,16 @@ def test_run_stream_rejects_backdated_signal():
 
     with pytest.raises(ValueError):
         run_stream(replay(make_long(n_stations=1, n_weeks=1)), Cheater, "cheat")
+
+
+# --- S3 visual check -----------------------------------------------------
+def test_injection_plot_is_reproducible_and_balanced():
+    from sa_adwin.plots import pick_incidents, plot_injections
+
+    long = split(make_long(n_stations=3), START, SPLIT)["validation"]
+    injected, labels = inject(long, INJECT_CFG, seed=3, start=START)
+    a, b = pick_incidents(labels, 4, seed=0), pick_incidents(labels, 4, seed=0)
+    pd.testing.assert_frame_equal(a, b)
+    assert a["peak"].sum() == 2
+    fig = plot_injections(long, injected, a, ncols=2)
+    assert len([ax for ax in fig.axes if ax.lines]) == 4

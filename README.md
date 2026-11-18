@@ -17,6 +17,7 @@ python -m venv .venv
 
 ## Commands
 - Prepare data (S1-S3): `python scripts/prepare_data.py --config configs/base.yaml`
+- Injection check plot: `python -m sa_adwin.plots injections --config configs/base.yaml` (-> runs/figures/)
 - Tests: `pytest -q` (synthetic data, no PeMS needed)
 - Lint: `ruff check src tests && ruff format src tests`
 

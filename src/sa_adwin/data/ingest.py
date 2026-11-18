@@ -90,7 +90,11 @@ def quality_check(
                 "speed": filled.to_numpy(), "imputed": fill.to_numpy(),
             }))  # fmt: skip
     qc = pd.DataFrame(rows)
-    long = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["station", "ts", "speed", "imputed"])
+    long = (
+        pd.concat(parts, ignore_index=True)
+        if parts
+        else pd.DataFrame(columns=["station", "ts", "speed", "imputed"])
+    )
     return long, qc
 
 

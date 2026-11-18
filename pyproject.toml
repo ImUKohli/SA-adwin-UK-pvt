@@ -14,6 +14,7 @@ dependencies = [
   "pyyaml>=6",
   "tables>=3.8",      # reads PEMS-BAY .h5
   "river==0.26.1",    # ADWIN only; we do NOT use River HoltWinters (F5)
+  "matplotlib>=3.7",
 ]
 
 [project.optional-dependencies]
