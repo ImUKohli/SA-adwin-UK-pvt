@@ -25,7 +25,7 @@ inject:
   min_gap_hours: 12           # keeps ADWIN/HW from still reacting to the last one
   peak_fraction: 0.5
   recovery_steps: 3
-  seeds_validation: [101]               # seed set A
+  seeds_validation: [101, 102, 103, 104, 105]   # seed set A
   seeds_test: [201, 202, 203, 204, 205] # seed set B
 
 figures:
@@ -33,14 +33,27 @@ figures:
   per_group: 1                # incidents per (shape, peak) -> 10 panels
   out_dir: runs/figures
 
-experiment:                   # sweep is run on validation; test runs need --split test
+experiment:
   out_dir: runs/experiments
   cooldown_min: 30            # S6, same for all methods
   grace_min: 15               # S7, hit = alert in [onset, end + grace)
-  hw: {m: 2016, alpha: 0.001, beta: 0.0, gamma: 0.05, k: 3.0, robust: true}   # F4, F8
-  adwin: {clock: 1, min_window_length: 1, grace_period: 1}                    # F1, F9
-  sweep:                      # one sensitivity knob per method, 8 points each
-    zscore: {threshold: [2, 3, 4, 5, 6, 8, 10, 14]}
-    hw_threshold: {threshold: [1, 1.5, 2, 2.5, 3, 4, 5, 6]}
-    adwin_vanilla: {delta: [0.002, 0.02, 0.05, 0.1, 0.3, 0.5, 0.7, 0.9]}
-    sa_adwin: {delta: [0.002, 0.02, 0.05, 0.1, 0.3, 0.5, 0.7, 0.9]}
+  settings:                   # untuned defaults; tuned ones go to configs/tuned.yaml
+    zscore: {window: 12, min_sd: 1.0}
+    hw_threshold: {m: 2016, alpha: 0.001, beta: 0.0, gamma: 0.05, k: 3.0, robust: true}   # F4, F8
+    adwin_vanilla: {clock: 1, min_window_length: 1, grace_period: 1}                      # F1, F9
+    sa_adwin: {m: 2016, alpha: 0.001, beta: 0.0, gamma: 0.05, k: 3.0, robust: true,
+               adwin: {clock: 1, min_window_length: 1, grace_period: 1}}
+  knobs:                      # one sensitivity knob per method, 16 points each
+    zscore: {threshold: [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9, 10, 12, 14, 18]}
+    hw_threshold: {threshold: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8]}
+    adwin_vanilla: {delta: [0.0001, 0.002, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]}
+    sa_adwin: {delta: [0.0001, 0.002, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]}
+
+tuning:                       # F12, fixed before tuning; validation week only
+  fa_max: 1.0                 # settings ranked by mean best recall over budgets 0..fa_max
+  fa_budget: 0.5              # secondary operating point
+  grid:                       # 12 settings per method; sa_adwin inherits Vanilla's ADWIN settings
+    zscore: {window: [12, 6, 24, 48], min_sd: [1.0, 0.5, 2.0]}
+    hw_threshold: {m: [2016, 288], alpha: [0.001, 0.0, 0.005, 0.02, 0.05, 0.1]}
+    adwin_vanilla: {min_window_length: [1, 3, 5], grace_period: [1, 5], max_buckets: [5, 20]}
+    sa_adwin: {m: [2016, 288], alpha: [0.001, 0.0, 0.005, 0.02, 0.05, 0.1]}

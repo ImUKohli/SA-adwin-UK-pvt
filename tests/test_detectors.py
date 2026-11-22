@@ -46,6 +46,15 @@ def test_slot_follows_the_clock():
     assert slot_of(pd.Timestamp("2017-03-12 03:00"), 288) == 36  # unaffected by a DST gap
 
 
+def test_calibration_slots_match_slot_of(parts):
+    cal = parts["calibration"]
+    r = SeasonalResidual(cal, m=288)
+    expected = (
+        cal.groupby([slot_of(t, 288) for t in cal["ts"]])["speed"].mean() - cal["speed"].mean()
+    )
+    np.testing.assert_allclose(r.hw.season, expected)
+
+
 def test_robust_update_keeps_incident_out_of_the_model(parts):
     val = _with_drop(parts["validation"], "2017-03-14 12:00", 60)
     ts = pd.Timestamp("2017-03-14 12:55")

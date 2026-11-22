@@ -1,15 +1,16 @@
-"""S8: run every method over its sensitivity sweep and score it (S5 -> S6 -> S7).
+"""S8: run the methods over their sensitivity sweep and score them (S5 -> S6 -> S7).
 
-    python scripts/run_experiment.py --config configs/base.yaml               # validation
-    python scripts/run_experiment.py --config configs/base.yaml --stations 1  # Gate 1
-
-Writes metrics.csv (pooled), per_station.csv and incidents.csv under experiment.out_dir.
+python scripts/run_experiment.py                                   # validation sweep
+python scripts/run_experiment.py --stations 1                      # quick run (Gate 1)
+python scripts/run_experiment.py --tune                            # writes configs/tuned.yaml (F12)
+python scripts/run_experiment.py --split test --settings configs/tuned.yaml
 """
 
 from __future__ import annotations
 
 import argparse
 from functools import partial
+from itertools import product
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -19,58 +20,41 @@ import yaml
 from sa_adwin.data.split import split
 from sa_adwin.data.stream import replay, run_stream
 from sa_adwin.detectors import METHODS
+from sa_adwin.eval import select
 from sa_adwin.eval.evaluate import match, score, station_days
 from sa_adwin.eval.postprocess import to_alerts
 
-
-def build(method: str, cal: pd.DataFrame, exp: dict, knob: dict):
-    """A fresh detector for one station at one operating point."""
-    kw = dict(knob)
-    if method in ("hw_threshold", "sa_adwin"):
-        kw |= exp["hw"]
-    if method == "adwin_vanilla":
-        kw |= exp["adwin"]
-    if method == "sa_adwin":
-        kw["adwin"] = exp["adwin"]
-    return METHODS[method](cal, **kw)
+KEY = ["method", "setting", "param", "value"]
 
 
-def run_station(job: tuple, exp: dict) -> list[tuple]:
-    """Every (method, knob) on one station. `warm` is clean data replayed before scoring."""
-    cal, warm, stream, labels = job
-    days = station_days(stream)
+def make_plan(knobs: dict, settings: dict[str, list[dict]]) -> list[tuple]:
+    """(method, setting id, setting, knob name, knob value) for every point to run."""
+    plan = []
+    for method, options in settings.items():
+        ((param, values),) = knobs[method].items()
+        plan += [(method, i, s, param, v) for i, s in enumerate(options) for v in values]
+    return plan
+
+
+def run_station(job: tuple, plan: list[tuple], exp: dict, keep: bool = True) -> list[tuple]:
+    """Every planned point on one station: (tag, scores, incidents or None)."""
+    seed, cal, warm, stream, labels = job
+    days, peak_days = station_days(stream)
+    station = stream["station"].iloc[0]
     out = []
-    for method, sweep in exp["sweep"].items():
-        ((param, values),) = sweep.items()
-        for value in values:
-            det = build(method, cal, exp, {param: value})
-            run_stream(replay(warm), lambda _, d=det: d, method)
-            signals = run_stream(replay(stream), lambda _, d=det: d, method)
-            alerts = to_alerts(signals, exp["cooldown_min"])
-            inc, alerts = match(alerts, labels, exp["grace_min"])
-            out.append(((method, param, value), inc, alerts, days))
+    for method, i, setting, param, value in plan:
+        det = METHODS[method](cal, **setting, **{param: value})
+        run_stream(replay(warm), lambda _, d=det: d, method)
+        signals = run_stream(replay(stream), lambda _, d=det: d, method)
+        inc, alerts = match(to_alerts(signals, exp["cooldown_min"]), labels, exp["grace_min"])
+        tag = dict(zip(KEY, (method, i, param, value), strict=True)) | {"seed": seed}
+        row = {"station": station, "days": days} | score(inc, alerts, days, peak_days)
+        out.append((tag, row, inc.assign(**tag) if keep else None))
     return out
 
 
-def summarise(results: list[tuple]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """(pooled metrics, per-station metrics, per-incident rows) for one seed."""
-    pooled, per_station, incidents = [], [], []
-    for key in dict.fromkeys(r[0] for r in results):
-        rows = [r for r in results if r[0] == key]
-        tag = dict(zip(("method", "param", "value"), key, strict=True))
-        for _, inc, alerts, (days, peak_days) in rows:
-            station = inc["station"].iloc[0]
-            per_station.append(tag | {"station": station} | score(inc, alerts, days, peak_days))
-        inc_all = pd.concat([r[1] for r in rows], ignore_index=True)
-        al_all = pd.concat([r[2] for r in rows if len(r[2])] or [rows[0][2]], ignore_index=True)
-        days, peak_days = (sum(r[3][i] for r in rows) for i in (0, 1))
-        pooled.append(tag | score(inc_all, al_all, days, peak_days))
-        incidents.append(inc_all.assign(**tag))
-    return pd.DataFrame(pooled), pd.DataFrame(per_station), pd.concat(incidents, ignore_index=True)
-
-
 def load_jobs(cfg: dict, split_name: str, seed: int, n_stations: int | None) -> list[tuple]:
-    """(calibration, clean warm-up, injected stream, labels) per station.
+    """(seed, calibration, clean warm-up, injected stream, labels) per station.
 
     Warm-up is the clean data between calibration and the scored split: nothing for
     validation, week 3 for test.
@@ -88,10 +72,60 @@ def load_jobs(cfg: dict, split_name: str, seed: int, n_stations: int | None) -> 
             clean = pd.read_parquet(proc / "stations" / f"{s}.parquet")
             warm = split(clean, cfg["data"]["start"], cfg["split"])["validation"]
         jobs.append((
-            cal[(cal["station"] == s) & ~cal["imputed"]], warm,
+            seed, cal[(cal["station"] == s) & ~cal["imputed"]], warm,
             stream[stream["station"] == s], labels[labels["station"] == s],
         ))  # fmt: skip
     return jobs
+
+
+def run(pool: Pool, jobs: list[tuple], plan: list[tuple], exp: dict, keep: bool = True):
+    """(per-station metrics, per-incident rows or None) for all jobs."""
+    results = pool.map(partial(run_station, plan=plan, exp=exp, keep=keep), jobs, chunksize=1)
+    rows = [r for rs in results for r in rs]
+    per_station = pd.DataFrame([tag | row for tag, row, _ in rows])
+    incidents = pd.concat([i for *_, i in rows], ignore_index=True) if keep else None
+    return per_station, incidents
+
+
+def tune(pool: Pool, jobs: list[tuple], exp: dict, rule: dict) -> tuple[dict, pd.DataFrame]:
+    """Apply the selection rule (F12). Returns (contents of tuned.yaml, all pooled points)."""
+
+    def grid(method: str) -> list[dict]:
+        names, values = zip(*rule["grid"][method].items(), strict=True)
+        return [
+            exp["settings"][method] | dict(zip(names, v, strict=True)) for v in product(*values)
+        ]
+
+    settings, curves, aucs, tables = {}, {}, {}, []
+    for method in ("zscore", "hw_threshold", "adwin_vanilla", "sa_adwin"):
+        options = grid(method)
+        if method == "sa_adwin":  # only the input differs from Vanilla ADWIN
+            options = [o | {"adwin": settings["adwin_vanilla"]} for o in options]
+        per, _ = run(pool, jobs, make_plan(exp["knobs"], {method: options}), exp, keep=False)
+        points = select.pool(per, KEY)
+        best, auc = select.best_setting(points, rule["fa_max"])
+        settings[method], curves[method] = options[best], points[points["setting"] == best]
+        aucs[method] = {"best": float(auc[best]), "median": float(auc.median())}
+        tables.append(points)
+        print(f"{method}: setting {best} of {len(options)} {options[best]} pAUC {auc[best]:.3f}")
+
+    ref = select.reference_point(curves["adwin_vanilla"])
+    chosen = {}
+    for method, pts in curves.items():
+        p, reached = (
+            (ref, True) if method == "adwin_vanilla"
+            else select.matched_recall_point(pts, ref["recall"])
+        )  # fmt: skip
+        b = select.budget_point(pts, rule["fa_budget"])
+        chosen[method] = {
+            "matched_recall": float(p["value"]),
+            "reaches_target": bool(reached),
+            "fa_budget": None if b is None else float(b["value"]),
+        }
+    tuned = {
+        "target_recall": float(ref["recall"]), "settings": settings, "points": chosen, "pauc": aucs,
+    }  # fmt: skip
+    return tuned, pd.concat(tables, ignore_index=True)
 
 
 def main() -> None:
@@ -99,26 +133,41 @@ def main() -> None:
     ap.add_argument("--config", default="configs/base.yaml")
     ap.add_argument("--split", default="validation", choices=["validation", "test"])
     ap.add_argument("--stations", type=int, default=None, help="first N stations (default all)")
+    ap.add_argument("--settings", default=None, help="tuned settings file, required for test")
+    ap.add_argument("--tune", action="store_true", help="select settings on validation")
     args = ap.parse_args()
+    if args.split == "test" and (args.tune or not args.settings):
+        ap.error("test runs need frozen --settings and cannot be tuned on")
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     exp = cfg["experiment"]
-
-    tables: list[list[pd.DataFrame]] = [[], [], []]
-    with Pool() as pool:
-        for seed in cfg["inject"][f"seeds_{args.split}"]:
-            jobs = load_jobs(cfg, args.split, seed, args.stations)
-            results = [r for rs in pool.map(partial(run_station, exp=exp), jobs) for r in rs]
-            for bucket, df in zip(tables, summarise(results), strict=True):
-                bucket.append(df.assign(seed=seed))
-
-    name = args.split + (f"_{args.stations}st" if args.stations else "")
-    out = Path(exp["out_dir"]) / name
+    out = Path(exp["out_dir"]) / ("tuning" if args.tune else args.split)
+    if args.stations:
+        out = out.with_name(f"{out.name}_{args.stations}st")
     out.mkdir(parents=True, exist_ok=True)
-    for fname, dfs in zip(("metrics", "per_station", "incidents"), tables, strict=True):
-        pd.concat(dfs, ignore_index=True).to_csv(out / f"{fname}.csv", index=False)
+
+    seeds = cfg["inject"][f"seeds_{args.split}"]
+    jobs = [j for s in seeds for j in load_jobs(cfg, args.split, s, args.stations)]
+    with Pool() as workers:
+        if args.tune:
+            tuned, points = tune(workers, jobs, exp, cfg["tuning"])
+            points.to_csv(out / "points.csv", index=False)
+            target = out / "tuned.yaml" if args.stations else Path("configs/tuned.yaml")
+            target.write_text(yaml.safe_dump(tuned, sort_keys=False), encoding="utf-8")
+            print(yaml.safe_dump(tuned, sort_keys=False), "\nsaved", target)
+            return
+        settings = exp["settings"]
+        if args.settings:
+            settings = yaml.safe_load(Path(args.settings).read_text(encoding="utf-8"))["settings"]
+        plan = make_plan(exp["knobs"], {m: [s] for m, s in settings.items()})
+        per_station, incidents = run(workers, jobs, plan, exp)
+
+    metrics = select.pool(per_station, KEY)
+    latency = incidents.groupby(KEY)["latency_min"].median().rename("latency_median")
+    metrics = metrics.merge(latency.reset_index(), on=KEY)
+    for name, df in [("metrics", metrics), ("per_station", per_station), ("incidents", incidents)]:
+        df.to_csv(out / f"{name}.csv", index=False)
     cols = ["recall", "precision", "fa_per_station_day", "latency_median"]
-    table = pd.concat(tables[0]).groupby(["method", "value"], sort=False)[cols].mean()
-    print(table.round(3).to_string())  # mean over seeds
+    print(metrics.set_index(["method", "value"])[cols].round(3).to_string())
     print("saved", out)
 
 

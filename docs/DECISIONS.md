@@ -15,5 +15,6 @@ From "Research findings that change the design" in the plan. Add a row for each 
 | F9 | ADWIN at delta=0.002 misses a 70% drop lasting 60 min on synthetic data: 12 points are too few for its bound. | Short incidents are near-invisible to both ADWIN methods at usual deltas. | min_window_length=1, grace_period=1, delta swept to 0.9, identical for both ADWINs. Report as a limitation. |
 | F10 | Gap filling interpolates to a later reading. | It would leak a future value. | Imputed records are never passed to a detector (all methods). |
 | F11 | 'Cooldown' was unspecified. | A method that fires constantly could count as one alert. | 30 min from the alert's start, then it counts again. Same for all methods. |
+| F12 | Settings and thresholds can be picked to flatter one method. | The comparison would be biased. | Selection rule R1-R6 in RESEARCH_LOG section 5, committed before tuning. Test runs require the frozen `configs/tuned.yaml`. |
 
 Notes: traffic has daily (288) and weekly (2016) cycles; test both. Avoid METR-LA (~8% missing stored as zeros).

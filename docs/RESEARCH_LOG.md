@@ -107,7 +107,17 @@ Current settings, **not tuned**: m = 2016 (weekly), a = 0.001, B = 0, g = 0.05.
 - Report recall, precision, false alerts per station-day (overall and weekday peaks), and median
   and p90 latency; then recall and latency per shape, severity, duration and peak/off-peak.
 - **Headline:** false alerts per method at Vanilla ADWIN's chosen recall, with the full curve.
-- **Operating points** are chosen on validation and frozen before test. *Not chosen yet.*
+- **Selection rule (F12).** Fixed 2026-11-21, after E6 (untuned validation sweep) had been seen, but
+  before any tuning and before any test result:
+  - **R1 Data.** Validation week only, 5 injection seeds (101-105), counts pooled over sensors and seeds.
+  - **R2 Budget.** 12 settings x 16 knob values per method. SA-ADWIN inherits Vanilla ADWIN's tuned
+    ADWIN settings, so only its input differs; its 12 settings are Holt-Winters ones (m, alpha).
+  - **R3 Setting.** Highest partial AUC: mean best recall over false-alert budgets from 0 to 1 per
+    station-day. Ties go to the first in the grid.
+  - **R4 Reference.** Vanilla ADWIN's point is its highest F1; its recall is the target R*.
+  - **R5 Other methods.** Fewest false alerts with recall >= R*. If none, highest recall, reported as
+    not reaching R*. Secondary point for all: highest recall with <= 0.5 false alerts per station-day.
+  - **R6 Test.** Run once with frozen settings and points; report the full curves, no reselection.
 - **Significance:** paired Wilcoxon signed-rank test over sensors, averaging the 5 seeds per sensor
   first (seeds reuse the same traffic, so they are not independent samples).
 - Reproduce: `pip install -r requirements.txt`, then `scripts/prepare_data.py`, then

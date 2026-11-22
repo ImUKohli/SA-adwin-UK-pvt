@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from fixtures import INJECT_CFG, SPLIT, START, make_long
-from run_experiment import run_station, summarise
+from run_experiment import make_plan, run, tune
 
 from sa_adwin.contracts import LABEL_COLUMNS, Signal
 from sa_adwin.data.inject import inject
@@ -66,20 +66,32 @@ def test_station_days_counts_readings():
     assert station_days(make_long(n_stations=2, n_weeks=1)) == (14.0, 10.0)
 
 
-def test_runner_scores_all_methods_end_to_end():
+def test_runner_and_tuner_end_to_end():
     parts = split(make_long(n_stations=1), START, SPLIT)
-    stream, labels = inject(parts["validation"], INJECT_CFG, seed=1, start=START)
-    exp = {
-        "cooldown_min": 30, "grace_min": 15, "hw": {"alpha": 0.001},
-        "adwin": {"clock": 1, "min_window_length": 1, "grace_period": 1},
-        "sweep": {"zscore": {"threshold": [3]}, "hw_threshold": {"threshold": [3]},
-                  "adwin_vanilla": {"delta": [0.5]}, "sa_adwin": {"delta": [0.5]}},
-    }  # fmt: skip
     cal = parts["calibration"]
-    job = (cal, cal.iloc[:0], stream, labels)
-    pooled, per_station, incidents = summarise(run_station(job, exp))
-    pd.testing.assert_frame_equal(pooled, summarise(run_station(job, exp))[0])  # repeatable
-    assert list(pooled["method"]) == list(exp["sweep"])
-    assert (pooled["incidents"] == 6).all() and len(incidents) == 4 * 6
-    assert pooled["recall"].between(0, 1).all()
-    pd.testing.assert_series_equal(pooled["recall"], per_station["recall"])
+    stream, labels = inject(parts["validation"], INJECT_CFG, seed=1, start=START)
+    job = (1, cal, cal.iloc[:0], stream, labels)
+    adwin = {"min_window_length": 1, "grace_period": 1}
+    exp = {
+        "cooldown_min": 30, "grace_min": 15,
+        "settings": {"zscore": {"window": 12}, "hw_threshold": {"m": 2016},
+                     "adwin_vanilla": adwin, "sa_adwin": {"m": 2016, "adwin": adwin}},
+        "knobs": {"zscore": {"threshold": [3, 6]}, "hw_threshold": {"threshold": [3, 6]},
+                  "adwin_vanilla": {"delta": [0.5, 0.9]}, "sa_adwin": {"delta": [0.5, 0.9]}},
+    }  # fmt: skip
+
+    class Serial:  # stands in for multiprocessing.Pool
+        def map(self, f, jobs, chunksize=1):
+            return [f(j) for j in jobs]
+
+    plan = make_plan(exp["knobs"], {m: [s] for m, s in exp["settings"].items()})
+    per, inc = run(Serial(), [job], plan, exp)
+    assert len(per) == 8 and len(inc) == 8 * 6 and per["recall"].between(0, 1).all()
+    pd.testing.assert_frame_equal(per, run(Serial(), [job], plan, exp)[0])  # repeatable
+
+    grid = {"zscore": {"window": [6, 12]}, "hw_threshold": {"alpha": [0.001]},
+            "adwin_vanilla": {"grace_period": [5]}, "sa_adwin": {"alpha": [0.001]}}  # fmt: skip
+    tuned, points = tune(Serial(), [job], exp, {"grid": grid, "fa_max": 1.0, "fa_budget": 0.5})
+    assert tuned["settings"]["sa_adwin"]["adwin"] == tuned["settings"]["adwin_vanilla"]
+    assert tuned["settings"]["adwin_vanilla"]["grace_period"] == 5
+    assert set(tuned["points"]) == set(exp["knobs"]) and len(points) == 2 * 5

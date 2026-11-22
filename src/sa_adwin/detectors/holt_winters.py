@@ -58,7 +58,7 @@ class SeasonalResidual:
         cal = cal.dropna(subset=["speed"])
         ts = pd.DatetimeIndex(cal["ts"])
         speed = cal["speed"].to_numpy(float)
-        slots = np.array([slot_of(t, m) for t in ts])
+        slots = ((ts.as_unit("ns").asi8 - _EPOCH_NS) // _STEP_NS) % m  # slot_of, vectorised
         first = np.asarray(ts < ts.min() + pd.Timedelta(weeks=1))
 
         # sd and bounds come from week 2 forecast with a model that saw only week 1.
