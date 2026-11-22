@@ -1,0 +1,231 @@
+# SA-ADWIN research log
+
+The one record of what we did, why, and what came out. The paper is written from this file.
+
+**How to use it.** After each experiment, add a row to section 6 (never edit an old result; add a
+new row that supersedes it) and a line to section 7 if the direction changed. A number may go in
+the paper only if its row says **paper-ready**. [STATUS.md](STATUS.md) tracks tasks;
+[DECISIONS.md](DECISIONS.md) holds the wording of F1-F11, cited here by number.
+
+Contents: 1 Question · 2 Data · 3 Incidents · 4 Methods · 5 Evaluation · 6 Experiments ·
+7 Path · 8 Threats to validity · 9 Open questions · 10 Paper map · 11 References
+
+## 1. Question
+
+**Problem.** Change detectors on raw traffic speed fire on ordinary rush hours. Operators who get
+many false alerts stop trusting them (alert fatigue).
+
+**Hypothesis (fixed 2026-11-18, before any result).** Removing the expected seasonal pattern with
+Holt-Winters before ADWIN cuts false alerts caused by normal rush-hour slowdowns, without losing
+real incidents.
+
+| Goal | Success criterion (fixed 2026-11-18) |
+|---|---|
+| G1 | Fewer false alerts per station-day than Vanilla ADWIN, overall and in rush hours |
+| G2 | Recall within 5 percentage points of Vanilla ADWIN |
+| G3 | Median latency within 20% of Vanilla ADWIN for sudden drops |
+| G4 | Detector memory flat as the stream grows 1x, 2x, 4x |
+| G5 | Throughput far above one reading per 5 min per station |
+
+A negative result is a valid outcome and is reported as found.
+
+## 2. Data
+
+| Item | Value |
+|---|---|
+| Source | PEMS-BAY (DCRNN release of Caltrans PeMS), average speed in mph, 5-min steps |
+| Full file | 52,116 rows x 325 sensors, 2017-01-01 to 2017-06-30; zero or missing share 0.00003 |
+| Study window | 2017-02-27 (Mon) to 2017-04-09, 6 weeks, no US federal holiday (Cesar Chavez Day, a California holiday, is Mar 31, in test) |
+| Coverage | 12,084 of 12,096 steps. The missing 12 are 02:00-02:55 on 2017-03-12 (daylight saving) |
+| Quality check | Keep sensors >= 90% observed (325 of 325 kept); fill gaps <= 3 steps and mark them imputed |
+| Sensors used | 30. All 325 tie at 100% of available steps, so these are the **30 lowest sensor IDs** |
+| Congestion | Median weekday rush-hour dip above 15%: 21 of the 30 (228 of all 325). Calibration weeks only |
+| Split | Weeks 1-2 calibration (120,960 rows), week 3 validation (60,480), weeks 4-6 test (181,440) |
+
+Why not newer PeMS data: F6. The **test weeks have not been scored by any method** as of 2026-11-21.
+
+## 3. Injected incidents
+
+PEMS-BAY has no incident labels, so incidents are injected and the labels are known exactly (S3,
+`data/inject.py`). With severity `s`, observed speed `v` becomes `v * (1 - d)`:
+
+| Shape | Drop fraction `d` at incident step i = 0..n-1 | Intended picture |
+|---|---|---|
+| step | `s` | Sudden blockage |
+| ramp | `s * min(1, (i+1)/3)` | Builds over 15 min |
+| queue | `s * (1/3 + 2/3 * i/(n-1))` | Queue growing |
+| stop_and_go | `s`, then `s/2`, alternating | Stop-and-go waves |
+| jam | `max(1 - (1-s)*F/v, s/2)`, F = sensor's 85th-percentile speed in the split | Fixed crawl speed |
+
+Then linear recovery over 3 steps (15 min); `d` is capped at 0.9.
+
+| Factor | Values |
+|---|---|
+| Severity | 20, 35, 50% |
+| Duration | 15, 30, 60 min |
+| Rate and timing | 6 per sensor-week; half start in weekday peaks (06-10, 15-19) |
+| Spacing | >= 12 h between onsets at a sensor |
+| Exclusions | Never on missing or imputed readings |
+| Balance | Severity, duration and shape each balanced on their own, not fully crossed |
+| Seeds | Validation 101; test 201-205 |
+| Counts | Validation 180 (36 per shape); each test seed 540 (108 per shape); exactly 50% peak |
+
+Changed on 2026-11-18, before any detector existed: 2 to 6 incidents per sensor-week, 24 h to 12 h
+spacing, two onset types to five shapes. Severity tiers are assumptions loosely anchored on
+lane-blocking capacity loss; speed loss is not capacity loss.
+
+## 4. Methods
+
+All four see one record at a time, emit two-sided signals, and never receive imputed records (F10).
+Each has one sensitivity knob.
+
+| Method | Rule | Knob | Fixed settings |
+|---|---|---|---|
+| Z-score | abs(z) of the reading vs the previous 12 (1 h) | threshold | sd floor 1.0 mph |
+| HW + threshold | abs(residual) / sd | threshold | HW settings below |
+| Vanilla ADWIN | ADWIN on scaled speed | delta | clock 1, min_window_length 1, grace_period 1 |
+| SA-ADWIN (ours) | ADWIN on scaled HW residual | delta | Same ADWIN and HW settings |
+
+**Holt-Winters** (own code, F5), additive, season length m, clock-based slot:
+forecast `l + b + s[slot]`; with `base = l + b`:
+`l' = a(y - s) + (1-a)base`, `b' = B(l' - l) + (1-B)b`, `s' = g(y - base) + (1-g)s`.
+Current settings, **not tuned**: m = 2016 (weekly), a = 0.001, B = 0, g = 0.05.
+
+- **Initial state:** mean and per-slot mean over calibration weeks 1-2, zero trend.
+- **Residual sd and scaling bounds:** from week 2, forecast by a model initialised on week 1 only.
+- **Robust update (F4):** learn from the residual clipped at 3 sd.
+- **Scaling (F2):** to [0, 1] with fixed calibration min and max, then clipped. Both ADWINs.
+- **ADWIN direction:** sign of the change in ADWIN's mean estimate at a cut.
+- **Warm-up:** none before validation; clean week 3 is replayed, unscored, before test.
+
+**Shared filter (S6, F3, F11):** keep drops only; 30-min cooldown from the alert's start.
+
+## 5. Evaluation
+
+- Event-based, no point-adjust. An incident is **detected** if an alert starts in
+  [onset, end + 15 min). An alert in no such window of its sensor is a **false alert**.
+- Report recall, precision, false alerts per station-day (overall and weekday peaks), and median
+  and p90 latency; then recall and latency per shape, severity, duration and peak/off-peak.
+- **Headline:** false alerts per method at Vanilla ADWIN's chosen recall, with the full curve.
+- **Operating points** are chosen on validation and frozen before test. *Not chosen yet.*
+- **Significance:** paired Wilcoxon signed-rank test over sensors, averaging the 5 seeds per sensor
+  first (seeds reuse the same traffic, so they are not independent samples).
+- Reproduce: `pip install -r requirements.txt`, then `scripts/prepare_data.py`, then
+  `scripts/run_experiment.py`, each with `--config configs/base.yaml`. Python 3.12.10,
+  River 0.26.1, pandas 2.3.3, numpy 2.3.5.
+
+## 6. Experiments
+
+Status: **exploratory** (guides design, do not cite) · **preliminary** (reproducible, untuned) ·
+**paper-ready** (frozen settings, reproducible).
+
+| ID | Date | Question | Result | Conclusion | Status |
+|---|---|---|---|---|---|
+| E1 | 11-21 | Does our HW match a reference? | Matches statsmodels to 1e-8 relative, m = 288 and 2016 (`tests/test_detectors.py`) | Implementation correct | preliminary |
+| E2 | 11-21 | Do labels depend on the environment? | All 6 label files identical on Python 3.10 and 3.12 | Reproducible. pandas 3 cannot read the .h5, so it is pinned below 3 | exploratory |
+| E3 | 11-21 | Should HW be fitted to one-step error, as planned? | statsmodels, m = 288, 4 sensors: alpha 0.963, 0.992, 0.990, 0.929; 0.8-7.1% of a sustained drop left after one step | No. Use a small alpha (F8) | exploratory, script not kept |
+| E4 | 11-21 | Can ADWIN see a 60-min, 70% drop at 5-min data? | Synthetic, one sensor: neither ADWIN at delta 0.002 or 0.05 with default windows. Min window 1 and delta 0.9: both at +15 min | Short events are near ADWIN's limit (F9) | exploratory, script not kept |
+| E5 | 11-21 | Does everything run end to end (Gate 1)? | 1 sensor, 4 methods, metrics CSV written | Pipeline works; 6 incidents say nothing about quality | preliminary |
+| E6 | 11-21 | First sweep, validation week, 30 sensors, 180 incidents | Table below | Hypothesis supported against Vanilla ADWIN; simpler baselines better | preliminary |
+
+**E6 detail.** Commit 24ea627, `python scripts/run_experiment.py --config configs/base.yaml`, seed 101.
+FA = false alerts per station-day. Latency = median minutes. Nothing tuned.
+
+| Z-score thr | Recall | Prec. | FA | Lat. | | HW thr | Recall | Prec. | FA | Lat. |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | 0.844 | 0.112 | 5.795 | 0 | | 1 | 0.933 | 0.347 | 2.771 | 0 |
+| 3 | 0.872 | 0.258 | 2.148 | 0 | | 1.5 | 0.867 | 0.470 | 1.471 | 0 |
+| 4 | 0.844 | 0.387 | 1.148 | 0 | | 2 | 0.783 | 0.546 | 0.948 | 0 |
+| 5 | 0.783 | 0.480 | 0.729 | 0 | | 2.5 | 0.694 | 0.635 | 0.571 | 0 |
+| 6 | 0.739 | 0.576 | 0.467 | 0 | | 3 | 0.606 | 0.677 | 0.405 | 0 |
+| 8 | 0.578 | 0.675 | 0.238 | 0 | | 4 | 0.444 | 0.743 | 0.210 | 0 |
+| 10 | 0.533 | 0.780 | 0.129 | 0 | | 5 | 0.317 | 0.761 | 0.129 | 0 |
+| 14 | 0.317 | 0.864 | 0.043 | 0 | | 6 | 0.217 | 0.800 | 0.071 | 0 |
+
+| delta | Vanilla: Recall | Prec. | FA | Lat. | | SA-ADWIN: Recall | Prec. | FA | Lat. |
+|---|---|---|---|---|---|---|---|---|---|
+| 0.002 | 0.056 | 0.089 | 0.486 | 27.5 | | 0.083 | 0.556 | 0.057 | 35.0 |
+| 0.02 | 0.161 | 0.201 | 0.548 | 50.0 | | 0.111 | 0.500 | 0.095 | 42.5 |
+| 0.05 | 0.161 | 0.182 | 0.619 | 45.0 | | 0.122 | 0.423 | 0.143 | 35.0 |
+| 0.1 | 0.206 | 0.209 | 0.667 | 35.0 | | 0.133 | 0.407 | 0.167 | 40.0 |
+| 0.3 | 0.283 | 0.244 | 0.752 | 30.0 | | 0.233 | 0.447 | 0.248 | 30.0 |
+| 0.5 | 0.400 | 0.308 | 0.771 | 25.0 | | 0.322 | 0.479 | 0.300 | 30.0 |
+| 0.7 | 0.461 | 0.319 | 0.843 | 20.0 | | 0.350 | 0.447 | 0.371 | 25.0 |
+| 0.9 | 0.528 | 0.337 | 0.890 | 20.0 | | 0.394 | 0.436 | 0.438 | 25.0 |
+
+Reading E6:
+- Near recall 0.40, SA-ADWIN (0.9) raises 0.438 FA against 0.771 for Vanilla (0.5): 43% fewer.
+- SA-ADWIN's highest recall is 0.394; Vanilla reaches 0.528. G2 and G3 are at risk.
+- For every ADWIN point, some Z-score point has both higher recall and fewer false alerts.
+- One seed and no confidence intervals: directions, not findings.
+
+**Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
+conclusion, status. Failed and negative runs get a row too.
+
+## 7. Path: what changed our direction
+
+| Date | Expected | Found | What we did |
+|---|---|---|---|
+| 11-18 | Recent PeMS data, PEMS-BAY as fallback | Account needed | Started on PEMS-BAY |
+| 11-18 | One flat drop is enough | One unrealistic shape could favour one method | Five shapes (F7) |
+| 11-18 | Balanced factors follow from balanced sensors | Shape totals came out 120 vs 90 | Rotate spare draws across sensors |
+| 11-21 | PeMS history downloadable | Site mid-upgrade; feed holds about 35 min (D4) | PEMS-BAY is final (F6) |
+| 11-21 | Pick the best-observed 30 sensors | All tie at 100% | Kept lowest IDs; selection rule still open |
+| 11-21 | Fit HW with statsmodels | Fitted alpha erases incidents | Small fixed alpha (F8) |
+| 11-21 | ADWIN works at its usual delta | Too few points in a short incident | Looser windows, delta to 0.9 (F9) |
+| 11-21 | Gap filling is harmless | It uses a later reading | Imputed records skipped (F10) |
+
+## 8. Threats to validity
+
+- **Construct.** Injected incidents are not real ones. Every `step` starts at full depth in one
+  reading, which suits Z-score. Multiplying speed keeps the original noise pattern.
+- **Labels.** Real incidents in PEMS-BAY are unlabelled, so some "false" alerts may be true. This
+  affects all methods.
+- **Delta 0.9.** ADWIN's false-positive guarantee means nothing at such a delta; there it is a plain
+  sensitivity knob. Say so in the paper.
+- **Latency.** PeMS timestamps mark the start of each 5-min interval, so latency 0 means up to 5 min
+  in practice, for all methods. Confirm PEMS-BAY keeps that convention.
+- **Sensors.** The lowest 30 IDs may cluster on a few freeways, and 9 of them slow by 15% or less
+  at rush hour.
+- **Seasonality.** Two calibration weeks give at most 2 readings per weekly slot.
+- **Jam shape** takes F from the split being injected. It shapes the labels only; no detector sees it.
+- **Independence.** Seeds share traffic, and nearby sensors are correlated, so sensor-level tests
+  overstate the evidence.
+- **External.** One region, one year (2017), 5-minute data only.
+
+## 9. Open questions
+
+1. Tune HW (alpha, gamma, m 288 vs 2016, k) on validation, with an equal budget for every method.
+2. Fix the rule for choosing operating points **before** opening the test weeks.
+3. Sensor selection: keep the lowest IDs, or choose by a stated rule (e.g. congestion in calibration)?
+4. Rerun E3 and E4 as kept scripts, or drop them from the paper.
+5. More validation seeds: one is thin for tuning.
+6. If simple baselines stay ahead, frame the paper on when seasonal removal helps ADWIN and where
+   ADWIN stops being useful at 5-minute data.
+7. Team sign-off on the injection plot and on `contracts.py` is still open.
+
+## 10. Paper map
+
+| Section | Source here | State |
+|---|---|---|
+| Introduction, hypothesis | 1 | ready to draft |
+| Related work | 11 | references must be read and checked |
+| Data and incident injection | 2, 3 | ready to draft; sensor rule open |
+| Methods | 4 | ready to draft; tuned settings pending |
+| Experimental setup | 5 | operating-point rule pending |
+| Results: trade-off curves, matched-recall table, per-shape | 6 | waits for tuning, then test |
+| Ablations: robust on/off, m 288/2016, clock 1/32, additive vs multiplicative HW | 6 | not run; multiplicative HW not built |
+| Memory and throughput (G4, G5) | 6 | not run |
+| Discussion, limitations | 7, 8 | ready to draft |
+
+## 11. References
+
+Carried over from the project plan. **Not yet verified: read each one before citing.**
+
+- Bifet and Gavalda 2007, *Learning from Time-Changing Data with Adaptive Windowing* (ADWIN)
+- Taylor 2003, double seasonal Holt-Winters
+- Kim et al., AAAI 2022, critique of point-adjusted scoring
+- Li et al. 2018, *Diffusion Convolutional Recurrent Neural Network*, ICLR (PEMS-BAY)
+- TRB Circular 326, capacity loss from blocked lanes
+- River documentation (ADWIN) and issue #2077 (HoltWinters); pysad PR #504 (ADWIN input range)
+- Caltrans PeMS, https://pems.dot.ca.gov (feed and field definitions, viewed 2026-11-21)

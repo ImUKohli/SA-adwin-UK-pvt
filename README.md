@@ -6,7 +6,8 @@ ADWIN) with rolling Z-score, Holt-Winters + static threshold, and Vanilla ADWIN 
 freeway speed data with injected incidents.
 
 - Progress board: [docs/STATUS.md](docs/STATUS.md)
-- Design decisions F1-F6: [docs/DECISIONS.md](docs/DECISIONS.md)
+- **Research log** (methods, experiments, path, paper map): [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md)
+- Design decisions F1-F11: [docs/DECISIONS.md](docs/DECISIONS.md)
 - Data download and data-use rules: [docs/DATA.md](docs/DATA.md)
 
 ## Setup (Python 3.11+)
@@ -37,7 +38,8 @@ python -m venv .venv
 - Every change needs a test that runs on `tests/fixtures.py` in under 5 s.
 - Stay inside your own folder; PRs under ~300 lines; update docs/STATUS.md in the same PR.
 - Read docs/DECISIONS.md before changing detector behaviour.
-- Never commit data, results, or credentials (see docs/DATA.md).
+- Never commit data, result files, or credentials (see docs/DATA.md).
+- Add every experiment, failed ones too, to docs/RESEARCH_LOG.md in the same PR.
 
 ## Data credits
 Caltrans Performance Measurement System (PeMS), https://pems.dot.ca.gov.

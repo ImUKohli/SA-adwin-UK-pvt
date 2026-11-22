@@ -7,7 +7,7 @@ State: todo / doing / done. Update your row in the same PR as the change.
 |---|---|---|---|---|
 | PeMS account + PEMS-BAY fallback | Om | Nov 18 | Account requested, PEMS-BAY downloaded (docs/DATA.md) | done (PEMS-BAY; PeMS has no history, F6) |
 | S0 Acquire | Om | Nov 24 | 6+ weeks, 20-40 mainline stations, one district | done (PEMS-BAY, 30 sensors) |
-| S1 Clean + QC | Om | Nov 24 | Gaps <= 3 filled; < 90% observed dropped; QC table saved | done (PEMS-BAY: 325/325 kept, top 30 used) |
+| S1 Clean + QC | Om | Nov 24 | Gaps <= 3 filled; < 90% observed dropped; QC table saved | done (PEMS-BAY: 325/325 kept, 30 lowest IDs used) |
 | S2 Split | Om | Nov 24 | Cal wk 1-2, val wk 3, test wk 4-6 fixed in config | done |
 | S3 Inject | Om | Nov 24 | labels.csv; 10 random injections look plausible to all 3 | doing (5 drop shapes, 180 val + 540 per test seed; plot review pending) |
 | S4 Replay | Om | Nov 24 | Unit test: no detector can read a future value | done |
