@@ -32,6 +32,8 @@ def run_stream(stream: Iterable[Record], make_detector, method: str) -> list[Sig
     detectors: dict[str, Detector] = {}
     signals: list[Signal] = []
     for rec in stream:
+        if rec.imputed:  # gap filling interpolates to a later reading, so it would leak
+            continue
         det = detectors.get(rec.station)
         if det is None:
             det = detectors[rec.station] = make_detector(rec.station)
