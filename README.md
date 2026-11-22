@@ -12,12 +12,14 @@ freeway speed data with injected incidents.
 ## Setup (Python 3.11+)
 ```
 python -m venv .venv
-.venv\Scripts\pip install -e ".[dev]"      # macOS/Linux: .venv/bin/pip
+.venv\Scripts\pip install -r requirements.txt   # exact versions; macOS/Linux: .venv/bin/pip
+.venv\Scripts\pip install -e ".[dev]"
 ```
 
 ## Commands
 - Prepare data (S1-S3): `python scripts/prepare_data.py --config configs/base.yaml`
 - Injection check plot: `python -m sa_adwin.plots injections --config configs/base.yaml` (-> runs/figures/)
+- Experiment, validation week: `python scripts/run_experiment.py --config configs/base.yaml` (`--stations 1` for a quick run)
 - Tests: `pytest -q` (synthetic data, no PeMS needed)
 - Lint: `ruff check src tests && ruff format src tests`
 
