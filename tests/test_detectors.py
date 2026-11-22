@@ -1,0 +1,119 @@
+import numpy as np
+import pandas as pd
+import pytest
+from fixtures import SPLIT, START, make_long
+from statsmodels.tsa.holtwinters import ExponentialSmoothing
+
+from sa_adwin.contracts import Record
+from sa_adwin.data.split import split
+from sa_adwin.data.stream import replay, run_stream
+from sa_adwin.detectors import METHODS
+from sa_adwin.detectors.adwin_vanilla import ScaledADWIN, Scaler01
+from sa_adwin.detectors.holt_winters import HoltWinters, SeasonalResidual, slot_of
+
+
+@pytest.fixture(scope="module")
+def parts():
+    return split(make_long(n_stations=1), START, SPLIT)
+
+
+def _with_drop(frame, start, minutes, factor=0.5):
+    out, t0 = frame.copy(), pd.Timestamp(start)
+    hit = (out["ts"] >= t0) & (out["ts"] < t0 + pd.Timedelta(minutes=minutes))
+    out.loc[hit, "speed"] *= factor
+    return out
+
+
+@pytest.mark.parametrize("m", [288, 2016])
+def test_holt_winters_matches_statsmodels(m):
+    rng = np.random.default_rng(0)
+    season = 10 * np.sin(2 * np.pi * np.arange(m) / m)
+    y = 60 + np.tile(season, 2) + rng.normal(0, 1, 2 * m)
+    a, b, g = 0.2, 0.05, 0.1
+    fit = ExponentialSmoothing(
+        y, trend="add", seasonal="add", seasonal_periods=m, initialization_method="known",
+        initial_level=60.0, initial_trend=0.0, initial_seasonal=season,
+    ).fit(smoothing_level=a, smoothing_trend=b, smoothing_seasonal=g, optimized=False)  # fmt: skip
+    hw, ours = HoltWinters(a, b, g, 60.0, 0.0, season), []
+    for t, v in enumerate(y):
+        ours.append(hw.forecast(t % m))
+        hw.update(v, t % m)
+    np.testing.assert_allclose(ours, fit.fittedvalues, rtol=1e-8)
+
+
+def test_slot_follows_the_clock():
+    assert slot_of(pd.Timestamp("2017-02-27 00:00"), 2016) == 0  # Monday midnight
+    assert slot_of(pd.Timestamp("2017-03-12 03:00"), 288) == 36  # unaffected by a DST gap
+
+
+def test_robust_update_keeps_incident_out_of_the_model(parts):
+    val = _with_drop(parts["validation"], "2017-03-14 12:00", 60)
+    ts = pd.Timestamp("2017-03-14 12:55")
+    out = {}
+    for robust in (True, False):
+        r = SeasonalResidual(parts["calibration"], alpha=0.1, robust=robust)
+        out[robust] = {rec.ts: r.update(rec) for rec in replay(val)}[ts]
+    assert out[True] < out[False] < 0  # drop stays more visible with the robust update
+
+
+def test_scaler_clips_to_unit_interval():
+    s = Scaler01(20, 70)
+    assert [s(0), s(20), s(45), s(70), s(99)] == [0, 0, 0.5, 1, 1]
+
+
+def test_adwin_reports_direction_of_the_shift():
+    core = ScaledADWIN(Scaler01(0, 100), delta=0.002)
+    shifts = [core.update(x) for x in [80.0] * 200 + [20.0] * 40 + [80.0] * 200]
+    down = [s for s in shifts[200:240] if s is not None]
+    up = [s for s in shifts[245:] if s is not None]
+    assert down and all(s < 0 for s in down)
+    assert up and all(s > 0 for s in up)
+
+
+# ADWIN's default delta cannot see a one-hour event at 5-min sampling (F9), so the
+# interface test uses a loose operating point for both ADWIN methods.
+LOOSE = {"min_window_length": 1, "grace_period": 1}
+SENSITIVE = {
+    "adwin_vanilla": {"delta": 0.9, **LOOSE},
+    "sa_adwin": {"delta": 0.9, "adwin": LOOSE},
+}
+
+
+@pytest.mark.parametrize("name", METHODS)
+def test_interface_flags_a_big_drop_and_is_causal(parts, name):
+    val = _with_drop(parts["validation"], "2017-03-14 12:00", 60, factor=0.3)
+    cal = parts["calibration"]
+
+    def signals(frame):
+        return run_stream(
+            replay(frame), lambda s: METHODS[name](cal, **SENSITIVE.get(name, {})), name
+        )
+
+    full = signals(val)
+    lo, hi = pd.Timestamp("2017-03-14 12:00"), pd.Timestamp("2017-03-14 13:15")
+    assert any(s.direction == -1 and lo <= s.ts < hi for s in full)
+    # cutting the future off must not change anything that came before
+    cut = pd.Timestamp("2017-03-14 12:30")
+    assert signals(val[val["ts"] < cut]) == [s for s in full if s.ts < cut]
+
+
+def test_imputed_records_never_reach_a_detector():
+    class Spy:
+        def __init__(self, station):
+            pass
+
+        def update(self, rec):
+            assert not rec.imputed
+
+    long = make_long(n_stations=1, n_weeks=1)
+    long.loc[10:12, "imputed"] = True
+    assert run_stream(replay(long), Spy, "spy") == []
+
+
+def test_holt_winters_memory_is_fixed(parts):
+    r = SeasonalResidual(parts["calibration"])
+    size = r.hw.season.nbytes
+    for rec in replay(parts["validation"]):
+        r.update(rec)
+    assert r.hw.season.nbytes == size
+    assert isinstance(r.update(Record("S0", pd.Timestamp("2017-03-20"), 60.0)), float)
