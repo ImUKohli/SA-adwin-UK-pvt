@@ -32,3 +32,15 @@ figures:
   seed: 7                     # which incidents get plotted (reproducible)
   per_group: 1                # incidents per (shape, peak) -> 10 panels
   out_dir: runs/figures
+
+experiment:                   # sweep is run on validation; test runs need --split test
+  out_dir: runs/experiments
+  cooldown_min: 30            # S6, same for all methods
+  grace_min: 15               # S7, hit = alert in [onset, end + grace)
+  hw: {m: 2016, alpha: 0.001, beta: 0.0, gamma: 0.05, k: 3.0, robust: true}   # F4, F8
+  adwin: {clock: 1, min_window_length: 1, grace_period: 1}                    # F1, F9
+  sweep:                      # one sensitivity knob per method, 8 points each
+    zscore: {threshold: [2, 3, 4, 5, 6, 8, 10, 14]}
+    hw_threshold: {threshold: [1, 1.5, 2, 2.5, 3, 4, 5, 6]}
+    adwin_vanilla: {delta: [0.002, 0.02, 0.05, 0.1, 0.3, 0.5, 0.7, 0.9]}
+    sa_adwin: {delta: [0.002, 0.02, 0.05, 0.1, 0.3, 0.5, 0.7, 0.9]}

@@ -1,0 +1,85 @@
+import numpy as np
+import pandas as pd
+import pytest
+from fixtures import INJECT_CFG, SPLIT, START, make_long
+from run_experiment import run_station, summarise
+
+from sa_adwin.contracts import LABEL_COLUMNS, Signal
+from sa_adwin.data.inject import inject
+from sa_adwin.data.split import split
+from sa_adwin.eval.evaluate import match, score, station_days
+from sa_adwin.eval.postprocess import to_alerts
+
+T = pd.Timestamp
+
+
+def sig(ts, direction=-1, station="A"):
+    return Signal(station, T(ts), "m", direction)
+
+
+def test_filter_keeps_drops_and_merges_within_cooldown():
+    s = [sig("2017-03-14 08:00"), sig("2017-03-14 08:05", +1), sig("2017-03-14 08:25"),
+         sig("2017-03-14 08:30"), sig("2017-03-14 08:10", station="B")]  # fmt: skip
+    alerts = to_alerts(s, cooldown_min=30)
+    assert list(alerts[alerts.station == "A"].ts) == [T("2017-03-14 08:00"), T("2017-03-14 08:30")]
+    assert list(alerts[alerts.station == "B"].ts) == [T("2017-03-14 08:10")]
+
+
+def test_toy_stream_scored_by_hand():
+    """3 incidents: caught at once, caught late in the grace period, missed. 3 false alerts."""
+    labels = pd.DataFrame(
+        [
+            ("A", T("2017-03-14 08:00"), T("2017-03-14 08:30"), 0.5, "step", True),
+            ("A", T("2017-03-15 12:00"), T("2017-03-15 12:15"), 0.2, "ramp", False),
+            ("A", T("2017-03-16 20:00"), T("2017-03-16 20:30"), 0.35, "jam", False),
+        ],
+        columns=LABEL_COLUMNS,
+    )
+    alerts = pd.DataFrame(
+        [
+            ("A", T("2017-03-14 07:55")),  # just before onset: false, in the peak
+            ("A", T("2017-03-14 08:10")),  # hit, 10 min
+            ("A", T("2017-03-15 12:25")),  # hit inside the 15 min grace, 25 min
+            ("A", T("2017-03-16 20:45")),  # exactly end + 15: window is half open, false
+            ("B", T("2017-03-14 08:10")),  # other station: false, in the peak
+        ],
+        columns=["station", "ts"],
+    )
+    inc, al = match(alerts, labels)
+    m = score(inc, al, days=2.0, peak_days=1.0)
+    assert list(inc["detected"]) == [True, True, False]
+    assert (m["recall"], m["precision"]) == (pytest.approx(2 / 3), pytest.approx(2 / 5))
+    assert (m["false_alerts"], m["fa_per_station_day"], m["fa_per_station_day_peak"]) == (3, 1.5, 2)
+    assert (m["latency_median"], m["latency_p90"]) == (17.5, pytest.approx(23.5))
+
+
+def test_no_alerts_scores_zero_recall():
+    labels = pd.DataFrame(
+        [("A", T("2017-03-14 08:00"), T("2017-03-14 08:30"), 0.5, "step", True)],
+        columns=LABEL_COLUMNS,
+    )
+    m = score(*match(to_alerts([], 30), labels), days=1.0, peak_days=1.0)
+    assert m["recall"] == 0 and m["false_alerts"] == 0 and np.isnan(m["precision"])
+
+
+def test_station_days_counts_readings():
+    assert station_days(make_long(n_stations=2, n_weeks=1)) == (14.0, 10.0)
+
+
+def test_runner_scores_all_methods_end_to_end():
+    parts = split(make_long(n_stations=1), START, SPLIT)
+    stream, labels = inject(parts["validation"], INJECT_CFG, seed=1, start=START)
+    exp = {
+        "cooldown_min": 30, "grace_min": 15, "hw": {"alpha": 0.001},
+        "adwin": {"clock": 1, "min_window_length": 1, "grace_period": 1},
+        "sweep": {"zscore": {"threshold": [3]}, "hw_threshold": {"threshold": [3]},
+                  "adwin_vanilla": {"delta": [0.5]}, "sa_adwin": {"delta": [0.5]}},
+    }  # fmt: skip
+    cal = parts["calibration"]
+    job = (cal, cal.iloc[:0], stream, labels)
+    pooled, per_station, incidents = summarise(run_station(job, exp))
+    pd.testing.assert_frame_equal(pooled, summarise(run_station(job, exp))[0])  # repeatable
+    assert list(pooled["method"]) == list(exp["sweep"])
+    assert (pooled["incidents"] == 6).all() and len(incidents) == 4 * 6
+    assert pooled["recall"].between(0, 1).all()
+    pd.testing.assert_series_equal(pooled["recall"], per_station["recall"])
