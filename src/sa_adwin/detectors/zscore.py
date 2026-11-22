@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from statistics import fmean, pstdev
+from math import fsum, sqrt
 
 import pandas as pd
 
@@ -26,7 +26,10 @@ class RollingZScore:
     def update(self, record: Record) -> Signal | None:
         signal = None
         if len(self.past) == self.past.maxlen:
-            z = (record.speed - fmean(self.past)) / max(pstdev(self.past), self.min_sd)
+            n = len(self.past)
+            mean = fsum(self.past) / n
+            sd = sqrt(fsum((x - mean) ** 2 for x in self.past) / n)
+            z = (record.speed - mean) / max(sd, self.min_sd)
             if abs(z) > self.threshold:
                 signal = Signal(record.station, record.ts, self.name, 1 if z > 0 else -1, abs(z))
         self.past.append(record.speed)

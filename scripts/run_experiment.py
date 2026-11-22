@@ -1,14 +1,20 @@
 """S8: run the methods over their sensitivity sweep and score them (S5 -> S6 -> S7).
 
-python scripts/run_experiment.py                                   # validation sweep
-python scripts/run_experiment.py --stations 1                      # quick run (Gate 1)
-python scripts/run_experiment.py --tune                            # writes configs/tuned.yaml (F12)
+python scripts/run_experiment.py                  # validation sweep
+python scripts/run_experiment.py --stations 1     # quick run (Gate 1)
+python scripts/run_experiment.py --tune           # writes configs/tuned.yaml (F12)
 python scripts/run_experiment.py --split test --settings configs/tuned.yaml
+
+Tuning can be stopped at any time; the same command resumes from its save points.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
+import os
+import time
 from functools import partial
 from itertools import product
 from multiprocessing import Pool
@@ -41,11 +47,12 @@ def run_station(job: tuple, plan: list[tuple], exp: dict, keep: bool = True) -> 
     seed, cal, warm, stream, labels = job
     days, peak_days = station_days(stream)
     station = stream["station"].iloc[0]
+    warm, stream = list(replay(warm)), list(replay(stream))  # once, shared by every point
     out = []
     for method, i, setting, param, value in plan:
         det = METHODS[method](cal, **setting, **{param: value})
-        run_stream(replay(warm), lambda _, d=det: d, method)
-        signals = run_stream(replay(stream), lambda _, d=det: d, method)
+        run_stream(warm, lambda _, d=det: d, method)
+        signals = run_stream(stream, lambda _, d=det: d, method)
         inc, alerts = match(to_alerts(signals, exp["cooldown_min"]), labels, exp["grace_min"])
         tag = dict(zip(KEY, (method, i, param, value), strict=True)) | {"seed": seed}
         row = {"station": station, "days": days} | score(inc, alerts, days, peak_days)
@@ -87,8 +94,42 @@ def run(pool: Pool, jobs: list[tuple], plan: list[tuple], exp: dict, keep: bool 
     return per_station, incidents
 
 
-def tune(pool: Pool, jobs: list[tuple], exp: dict, rule: dict) -> tuple[dict, pd.DataFrame]:
+def fingerprint(cfg: dict, jobs: list[tuple]) -> str:
+    """Changes with the config, the code or the data, so stale save points are never reused."""
+    h = hashlib.sha256(json.dumps([cfg["experiment"], cfg["tuning"]], sort_keys=True).encode())
+    root = Path(__file__).resolve().parents[1]
+    for path in sorted([*(root / "src").rglob("*.py"), Path(__file__).resolve()]):
+        h.update(path.read_bytes())
+    for seed, *frames in jobs:
+        h.update(str(seed).encode())
+        for df in frames:
+            h.update(pd.util.hash_pandas_object(df, index=False).to_numpy().tobytes())
+    return h.hexdigest()[:16]
+
+
+def run_saved(pool: Pool, jobs: list[tuple], plan: list[tuple], exp: dict, name: str, save: Path):
+    """Per-station metrics, one save point per seed. Finished seeds are read, not rerun."""
+    parts = []
+    for seed in sorted({j[0] for j in jobs}):
+        path = save / f"{name}_seed{seed}.parquet"
+        if not path.exists():
+            start = time.perf_counter()
+            per, _ = run(pool, [j for j in jobs if j[0] == seed], plan, exp, keep=False)
+            tmp = path.with_suffix(".tmp")
+            per.to_parquet(tmp, index=False)
+            os.replace(tmp, path)  # atomic: a save point is complete or absent
+            print(f"{name} seed {seed}: {time.perf_counter() - start:.0f} s", flush=True)
+        else:
+            print(f"{name} seed {seed}: from save point", flush=True)
+        parts.append(pd.read_parquet(path))
+    return pd.concat(parts, ignore_index=True)
+
+
+def tune(
+    pool: Pool, jobs: list[tuple], exp: dict, rule: dict, save: Path
+) -> tuple[dict, pd.DataFrame]:
     """Apply the selection rule (F12). Returns (contents of tuned.yaml, all pooled points)."""
+    save.mkdir(parents=True, exist_ok=True)
 
     def grid(method: str) -> list[dict]:
         names, values = zip(*rule["grid"][method].items(), strict=True)
@@ -101,7 +142,8 @@ def tune(pool: Pool, jobs: list[tuple], exp: dict, rule: dict) -> tuple[dict, pd
         options = grid(method)
         if method == "sa_adwin":  # only the input differs from Vanilla ADWIN
             options = [o | {"adwin": settings["adwin_vanilla"]} for o in options]
-        per, _ = run(pool, jobs, make_plan(exp["knobs"], {method: options}), exp, keep=False)
+        plan = make_plan(exp["knobs"], {method: options})
+        per = run_saved(pool, jobs, plan, exp, method, save)
         points = select.pool(per, KEY)
         best, auc = select.best_setting(points, rule["fa_max"])
         settings[method], curves[method] = options[best], points[points["setting"] == best]
@@ -149,7 +191,8 @@ def main() -> None:
     jobs = [j for s in seeds for j in load_jobs(cfg, args.split, s, args.stations)]
     with Pool() as workers:
         if args.tune:
-            tuned, points = tune(workers, jobs, exp, cfg["tuning"])
+            save = out / "save_points" / fingerprint(cfg, jobs)
+            tuned, points = tune(workers, jobs, exp, cfg["tuning"], save)
             points.to_csv(out / "points.csv", index=False)
             target = out / "tuned.yaml" if args.stations else Path("configs/tuned.yaml")
             target.write_text(yaml.safe_dump(tuned, sort_keys=False), encoding="utf-8")

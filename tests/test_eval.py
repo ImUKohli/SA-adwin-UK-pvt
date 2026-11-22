@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from fixtures import INJECT_CFG, SPLIT, START, make_long
-from run_experiment import make_plan, run, tune
+from run_experiment import fingerprint, make_plan, run, tune
 
 from sa_adwin.contracts import LABEL_COLUMNS, Signal
 from sa_adwin.data.inject import inject
@@ -66,7 +66,7 @@ def test_station_days_counts_readings():
     assert station_days(make_long(n_stations=2, n_weeks=1)) == (14.0, 10.0)
 
 
-def test_runner_and_tuner_end_to_end():
+def test_runner_and_tuner_end_to_end(tmp_path):
     parts = split(make_long(n_stations=1), START, SPLIT)
     cal = parts["calibration"]
     stream, labels = inject(parts["validation"], INJECT_CFG, seed=1, start=START)
@@ -91,7 +91,35 @@ def test_runner_and_tuner_end_to_end():
 
     grid = {"zscore": {"window": [6, 12]}, "hw_threshold": {"alpha": [0.001]},
             "adwin_vanilla": {"grace_period": [5]}, "sa_adwin": {"alpha": [0.001]}}  # fmt: skip
-    tuned, points = tune(Serial(), [job], exp, {"grid": grid, "fa_max": 1.0, "fa_budget": 0.5})
+    rule = {"grid": grid, "fa_max": 1.0, "fa_budget": 0.5}
+    tuned, points = tune(Serial(), [job], exp, rule, tmp_path / "full")
     assert tuned["settings"]["sa_adwin"]["adwin"] == tuned["settings"]["adwin_vanilla"]
     assert tuned["settings"]["adwin_vanilla"]["grace_period"] == 5
     assert set(tuned["points"]) == set(exp["knobs"]) and len(points) == 2 * 5
+
+    class Dies(Serial):  # stopped partway: one method finished, then interrupted
+        calls = 0
+
+        def map(self, f, jobs, chunksize=1):
+            self.calls += 1
+            if self.calls > 1:
+                raise KeyboardInterrupt
+            return super().map(f, jobs)
+
+    with pytest.raises(KeyboardInterrupt):
+        tune(Dies(), [job], exp, rule, tmp_path / "cut")
+    assert [p.name for p in (tmp_path / "cut").iterdir()] == ["zscore_seed1.parquet"]
+    resumed, resumed_points = tune(Serial(), [job], exp, rule, tmp_path / "cut")
+    assert resumed == tuned
+    pd.testing.assert_frame_equal(resumed_points, points)
+
+
+def test_fingerprint_tracks_config_and_data():
+    long = make_long(n_stations=1, n_weeks=1)
+    cfg = {"experiment": {"a": 1}, "tuning": {"b": 2}}
+    base = fingerprint(cfg, [(1, long)])
+    assert base == fingerprint(cfg, [(1, long.copy())])
+    other = long.copy()
+    other.loc[0, "speed"] += 0.001
+    assert base != fingerprint(cfg, [(1, other)])
+    assert base != fingerprint(cfg | {"tuning": {"b": 3}}, [(1, long)])

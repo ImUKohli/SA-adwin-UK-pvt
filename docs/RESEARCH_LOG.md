@@ -183,6 +183,7 @@ conclusion, status. Failed and negative runs get a row too.
 | 11-21 | Pick the best-observed 30 sensors | All tie at 100% | Kept lowest IDs; selection rule still open |
 | 11-21 | Fit HW with statsmodels | Fitted alpha erases incidents | Small fixed alpha (F8) |
 | 11-21 | ADWIN works at its usual delta | Too few points in a short incident | Looser windows, delta to 0.9 (F9) |
+| 11-21 | Tuning runs in one sitting | First run stopped by us after about 9 min; nothing had been reported | Save points per method and seed; Z-score arithmetic 10x faster with identical signals (480 runs). Rule F12 unchanged |
 | 11-21 | Gap filling is harmless | It uses a later reading | Imputed records skipped (F10) |
 
 ## 8. Threats to validity
