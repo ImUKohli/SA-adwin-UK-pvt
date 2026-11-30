@@ -21,5 +21,28 @@ class SAADWIN:
         self.core = ScaledADWIN(Scaler01(*self.residual.input_bounds(quantile)), delta, **adwin)
 
     def update(self, record: Record) -> Signal | None:
-        x = self.residual.normalise(self.residual.update(record), record.ts.hour)
+        x = self.residual.normalise(self.residual.update(record), self.residual.key(record.ts))
         return shift_signal(record, self.name, self.core.update(x))
+
+
+class SAADWINFast(SAADWIN):
+    """Hybrid variant (v3, F14), reported separately from the four methods.
+
+    SA-ADWIN plus an immediate alert when the residual falls more than fast_z spreads below
+    expected, for sudden drops that ADWIN needs several readings to confirm.
+    """
+
+    name = "sa_adwin_fast"
+
+    def __init__(self, cal: pd.DataFrame, delta: float = 0.002, fast_z: float = 6.0, **kw):
+        super().__init__(cal, delta, **kw)
+        self.fast_z = fast_z
+
+    def update(self, record: Record) -> Signal | None:
+        key = self.residual.key(record.ts)
+        res = self.residual.update(record)
+        shift = self.core.update(self.residual.normalise(res, key))
+        z = res / self.residual.scale_at(key)
+        if z < -self.fast_z:
+            return Signal(record.station, record.ts, self.name, -1, -z)
+        return shift_signal(record, self.name, shift)

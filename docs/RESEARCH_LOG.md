@@ -340,6 +340,20 @@ Reading E11 (one change at a time; interactions not tested):
   than alpha 0.3. Fast level tracking plus the daily pattern works best.
 - Tail clipping hurts SA-ADWIN, consistent with tuning not choosing it.
 
+**v3 plan (F14), committed before running: the last round of changes before the test run.**
+
+| Change | Applies to | Why |
+|---|---|---|
+| Separate spreads for weekday and weekend hours (option) | Both HW methods | Extends the largest lever (E11); weekends have no rush hour |
+| Robust-update strictness k in {2, 3, 4} | Both HW methods | Mattered for SA-ADWIN (E11), only k = 3 tried |
+| Median-based centre and spread (option) | Z-score | Its counterpart of the robust update |
+| Grace period back in the grid | Vanilla ADWIN (SA inherits) | Equal 36-setting budget |
+| Hybrid: immediate alert below -fast_z spreads | Separate variant `sa_adwin_fast` | Targets G3 (sudden-drop delay); reported apart from the four methods |
+
+Grids narrowed using v2 and E11 results (alpha 0.2-0.5, per-hour spread on), the same way for both
+HW methods. Check before running: v3 code with v2 settings reproduces all 82 output lines of v2.
+After v3, no method changes until the test run.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 

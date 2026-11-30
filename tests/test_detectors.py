@@ -180,3 +180,48 @@ def test_tail_clipping_makes_adwin_react_sooner():
         return hits[0] if hits else len(stream)
 
     assert first_alert(0.05) < first_alert(0.0)
+
+
+def test_weekend_hours_get_their_own_spread(parts):
+    cal = parts["calibration"]
+    r = SeasonalResidual(cal, sd_by_hour=True, sd_by_daytype=True)
+    assert r.sd_hour.shape == (48,)
+    mon, sat = pd.Timestamp("2017-03-13 08:00"), pd.Timestamp("2017-03-18 08:00")
+    assert (r.key(mon), r.key(sat)) == (8, 32)
+    plain = SeasonalResidual(cal, sd_by_hour=True)
+    assert plain.key(sat) == 8 and plain.sd_hour.shape == (24,)
+    # fixtures have weak weekend rush hours, so the weekend 8 AM spread differs from Monday's
+    assert r.sd_hour[32] != pytest.approx(r.sd_hour[8])
+
+
+def test_median_zscore_resists_a_spike_in_its_window():
+    from sa_adwin.detectors.zscore import RollingZScore
+
+    t0 = pd.Timestamp("2017-03-14")
+    readings = [60.0, 61.0, 59.0, 60.0, 20.0, 60.0, 61.0, 59.0, 60.0, 45.0]  # spike, then drop
+    out = {}
+    for center in ("mean", "median"):
+        det = RollingZScore(threshold=4, window=8, min_sd=0.5, center=center)
+        sig = [
+            det.update(Record("A", t0 + pd.Timedelta(minutes=5 * i), x))
+            for i, x in enumerate(readings)
+        ]
+        out[center] = sig[-1]
+    assert out["mean"] is None  # the old spike inflates the sd, hiding the drop
+    assert out["median"] is not None and out["median"].direction == -1
+    with pytest.raises(ValueError):
+        RollingZScore(center="mode")
+
+
+def test_hybrid_alerts_at_once_on_a_huge_drop_and_otherwise_matches_sa_adwin(parts):
+    from sa_adwin.detectors.sa_adwin import SAADWIN, SAADWINFast
+
+    cal = parts["calibration"]
+    kw = {"sd_by_hour": True, "adwin": {"min_window_length": 1, "grace_period": 1}}
+    calm = parts["validation"].head(500)
+    sa = run_stream(replay(calm), lambda _: SAADWIN(cal, 0.5, **kw), "sa")
+    fast = run_stream(replay(calm), lambda _: SAADWINFast(cal, 0.5, fast_z=1e9, **kw), "f")
+    assert [(s.ts, s.direction) for s in sa] == [(s.ts, s.direction) for s in fast]
+    drop = _with_drop(parts["validation"], "2017-03-14 12:00", 30, factor=0.3)
+    sig = run_stream(replay(drop), lambda _: SAADWINFast(cal, 0.002, fast_z=4, **kw), "f")
+    assert any(s.ts == pd.Timestamp("2017-03-14 12:00") and s.direction == -1 for s in sig)

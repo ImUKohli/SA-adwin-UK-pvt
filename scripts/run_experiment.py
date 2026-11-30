@@ -139,10 +139,13 @@ def tune(
         ]
 
     settings, curves, aucs, tables = {}, {}, {}, []
-    for method in ("zscore", "hw_threshold", "adwin_vanilla", "sa_adwin"):
+    order = ("zscore", "hw_threshold", "adwin_vanilla", "sa_adwin", "sa_adwin_fast")
+    for method in [m for m in order if m in rule["grid"]]:
         options = grid(method)
         if method == "sa_adwin":  # only the input differs from Vanilla ADWIN
             options = [o | {"adwin": settings["adwin_vanilla"]} for o in options]
+        if method == "sa_adwin_fast":  # the hybrid adds one option to tuned SA-ADWIN
+            options = [settings["sa_adwin"] | o for o in options]
         plan = make_plan(exp["knobs"], {method: options})
         per = run_saved(pool, jobs, plan, exp, method, save)
         points = select.pool(per, KEY)

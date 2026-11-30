@@ -16,7 +16,7 @@ class HWThreshold:
         self.threshold = threshold
 
     def update(self, record: Record) -> Signal | None:
-        z = self.residual.update(record) / self.residual.scale_at(record.ts.hour)
+        z = self.residual.update(record) / self.residual.scale_at(self.residual.key(record.ts))
         if abs(z) <= self.threshold:
             return None
         return Signal(record.station, record.ts, self.name, 1 if z > 0 else -1, abs(z))

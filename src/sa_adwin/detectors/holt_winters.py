@@ -43,7 +43,8 @@ class SeasonalResidual:
     Robust update (F4): a residual beyond k * sd is clipped before Holt-Winters learns
     from it. alpha is set in the config, not fitted to one-step error (F8).
     With sd_by_hour, "sd" is the residual spread for that hour of the day (F13), so a
-    rush-hour wobble and a night-time one are judged on their own scale.
+    rush-hour wobble and a night-time one are judged on their own scale. With sd_by_daytype
+    as well, weekend hours get their own spreads (v3, F14): weekends have no rush hour.
     """
 
     def __init__(
@@ -56,8 +57,10 @@ class SeasonalResidual:
         k: float = 3.0,
         robust: bool = True,
         sd_by_hour: bool = False,
+        sd_by_daytype: bool = False,
     ) -> None:
         self.m, self.k, self.robust = m, k, robust
+        self.daytype = sd_by_hour and sd_by_daytype
         self.sd_hour: np.ndarray | None = None
         cal = cal.dropna(subset=["speed"])
         ts = pd.DatetimeIndex(cal["ts"])
@@ -68,18 +71,19 @@ class SeasonalResidual:
         # sd and bounds come from week 2 forecast with a model that saw only week 1.
         self.hw = self._init(speed[first], slots[first], alpha, beta, gamma)
         self.sd = np.inf  # no clipping until sd is known
-        hours = np.asarray(ts.hour)[~first]
+        keys = (np.asarray(ts.hour) + 24 * (self.daytype & (np.asarray(ts.dayofweek) >= 5)))[~first]
         res = np.array(
             [
                 self._step(y, s, h)
-                for y, s, h in zip(speed[~first], slots[~first], hours, strict=True)
+                for y, s, h in zip(speed[~first], slots[~first], keys, strict=True)
             ]
         )
         self.sd = max(float(res.std()), 1e-6)
         if sd_by_hour:
-            by_hour = pd.Series(res).groupby(hours).std(ddof=0).reindex(range(24))
-            self.sd_hour = np.maximum(by_hour.fillna(self.sd).to_numpy(), 0.1 * self.sd)
-        self._week2 = np.array([self.normalise(r, h) for r, h in zip(res, hours, strict=True)])
+            n_keys = 48 if self.daytype else 24
+            by_key = pd.Series(res).groupby(keys).std(ddof=0).reindex(range(n_keys))
+            self.sd_hour = np.maximum(by_key.fillna(self.sd).to_numpy(), 0.1 * self.sd)
+        self._week2 = np.array([self.normalise(r, h) for r, h in zip(res, keys, strict=True)])
         self.hw = self._init(speed, slots, alpha, beta, gamma)
 
     def _init(self, speed, slots, alpha, beta, gamma) -> HoltWinters:
@@ -87,6 +91,10 @@ class SeasonalResidual:
         season = pd.Series(speed).groupby(slots).mean().reindex(range(self.m)) - level
         season = season.interpolate(limit_direction="both")  # slots with no calibration reading
         return HoltWinters(alpha, beta, gamma, level, 0.0, season)
+
+    def key(self, ts: pd.Timestamp) -> int:
+        """Which spread applies: the hour, plus 24 on weekends with sd_by_daytype."""
+        return ts.hour + (24 if self.daytype and ts.dayofweek >= 5 else 0)
 
     def scale_at(self, hour: int) -> float:
         """The residual spread used for this hour: per hour if sd_by_hour, else one value."""
@@ -113,4 +121,4 @@ class SeasonalResidual:
         return res
 
     def update(self, record: Record) -> float:
-        return self._step(record.speed, slot_of(record.ts, self.m), record.ts.hour)
+        return self._step(record.speed, slot_of(record.ts, self.m), self.key(record.ts))
