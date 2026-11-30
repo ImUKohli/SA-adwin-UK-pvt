@@ -138,7 +138,7 @@ Status: **exploratory** (guides design, do not cite) · **preliminary** (reprodu
 | E5 | 11-21 | Does everything run end to end (Gate 1)? | 1 sensor, 4 methods, metrics CSV written | Pipeline works; 6 incidents say nothing about quality | preliminary |
 | E6 | 11-21 | First sweep, validation week, 30 sensors, 180 incidents | Table below | Hypothesis supported against Vanilla ADWIN; simpler baselines better | preliminary |
 
-**E6 detail.** Commit 24ea627, `python scripts/run_experiment.py --config configs/base.yaml`, seed 101.
+**E6 detail.** Commit a406f2b, `python scripts/run_experiment.py --config configs/base.yaml`, seed 101.
 FA = false alerts per station-day. Latency = median minutes. Nothing tuned.
 
 | Z-score thr | Recall | Prec. | FA | Lat. | | HW thr | Recall | Prec. | FA | Lat. |
@@ -171,7 +171,7 @@ Reading E6:
 
 | E7 | 11-29 | Tuning by rule F12 | Table below; settings in `configs/tuned.yaml` | SA-ADWIN beats Vanilla ADWIN on false alerts at almost equal recall; simple baselines still ahead | preliminary (validation) |
 
-**E7 detail.** Commit 268e08b, `python scripts/run_experiment.py --tune`, then
+**E7 detail.** Commit 614427a, `python scripts/run_experiment.py --tune`, then
 `--settings configs/tuned.yaml` for the curves. Validation week, seeds 101-105, 30 sensors, 900
 incidents, counts pooled. Chosen settings:
 
