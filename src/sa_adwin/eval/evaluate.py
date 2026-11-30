@@ -62,3 +62,26 @@ def score(incidents: pd.DataFrame, alerts: pd.DataFrame, days: float, peak_days:
         "latency_median": lat.median(),
         "latency_p90": lat.quantile(0.9),
     }
+
+
+def breakdown(incidents: pd.DataFrame, points: dict[str, float]) -> pd.DataFrame:
+    """Recall by incident factor, and median latency for sudden drops (G3), at chosen points.
+
+    `incidents` is per-incident output with method and knob value; `points` maps each
+    method to the knob value of its operating point.
+    """
+    at = pd.concat(
+        [incidents[(incidents["method"] == m) & np.isclose(incidents["value"], v)]
+         for m, v in points.items()]
+    )  # fmt: skip
+    minutes = (pd.to_datetime(at["end"]) - pd.to_datetime(at["onset"])).dt.total_seconds() / 60
+    at = at.assign(duration=minutes.astype(int).astype(str) + " min")
+    at["peak"] = at["peak"].map({True: "peak", False: "off-peak"})
+    at["severity"] = (at["severity"] * 100).round().astype(int).astype(str) + "%"
+    parts = [at.pivot_table(index="method", columns=f, values="detected", aggfunc="mean")
+             for f in ("shape", "severity", "duration", "peak")]  # fmt: skip
+    step = at[at["shape"] == "step"].groupby("method")["latency_min"]
+    g3 = pd.DataFrame(
+        {"step_latency_median": step.median(), "step_latency_p90": step.quantile(0.9)}
+    )
+    return pd.concat(parts + [g3], axis=1).reindex(list(points))

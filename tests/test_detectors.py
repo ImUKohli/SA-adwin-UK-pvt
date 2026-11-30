@@ -126,3 +126,22 @@ def test_holt_winters_memory_is_fixed(parts):
         r.update(rec)
     assert r.hw.season.nbytes == size
     assert isinstance(r.update(Record("S0", pd.Timestamp("2017-03-20"), 60.0)), float)
+
+
+def test_profile_memory_flat_and_throughput(parts):
+    from sa_adwin.eval.profile import profile, repeat_weeks
+
+    week = list(replay(parts["validation"]))
+    two = repeat_weeks(week, 2)
+    assert two[len(week)].ts - two[0].ts == pd.Timedelta(weeks=1)
+    assert [slot_of(r.ts, 2016) for r in two[len(week) :]] == [slot_of(r.ts, 2016) for r in week]
+
+    settings = {"zscore": {}, "hw_threshold": {"m": 2016}}
+    knobs = {"zscore": {"threshold": []}, "hw_threshold": {"threshold": []}}
+    points = {"zscore": 3.0, "hw_threshold": 3.0}
+    t = profile(parts["calibration"], parts["validation"], settings, points, knobs).set_index(
+        "method"
+    )
+    assert (t["records_per_s"] > 1000).all()
+    for m in ("zscore", "hw_threshold"):  # fixed-size state: no growth with stream length
+        assert abs(t.loc[m, "kb_4x"] - t.loc[m, "kb_1x"]) < 2

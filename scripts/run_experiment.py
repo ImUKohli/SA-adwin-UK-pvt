@@ -27,7 +27,7 @@ from sa_adwin.data.split import split
 from sa_adwin.data.stream import replay, run_stream
 from sa_adwin.detectors import METHODS
 from sa_adwin.eval import select
-from sa_adwin.eval.evaluate import match, score, station_days
+from sa_adwin.eval.evaluate import breakdown, match, score, station_days
 from sa_adwin.eval.postprocess import to_alerts
 
 KEY = ["method", "setting", "param", "value"]
@@ -198,9 +198,10 @@ def main() -> None:
             target.write_text(yaml.safe_dump(tuned, sort_keys=False), encoding="utf-8")
             print(yaml.safe_dump(tuned, sort_keys=False), "\nsaved", target)
             return
-        settings = exp["settings"]
+        settings, tuned = exp["settings"], None
         if args.settings:
-            settings = yaml.safe_load(Path(args.settings).read_text(encoding="utf-8"))["settings"]
+            tuned = yaml.safe_load(Path(args.settings).read_text(encoding="utf-8"))
+            settings = tuned["settings"]
         plan = make_plan(exp["knobs"], {m: [s] for m, s in settings.items()})
         per_station, incidents = run(workers, jobs, plan, exp)
 
@@ -211,6 +212,14 @@ def main() -> None:
         df.to_csv(out / f"{name}.csv", index=False)
     cols = ["recall", "precision", "fa_per_station_day", "latency_median"]
     print(metrics.set_index(["method", "value"])[cols].round(3).to_string())
+    if tuned:  # recall by incident type at each method's frozen operating point
+        for kind in ("matched_recall", "fa_budget"):
+            points = {m: p[kind] for m, p in tuned["points"].items() if p[kind] is not None}
+            table = breakdown(incidents, points)
+            table.to_csv(out / f"breakdown_{kind}.csv")
+            print()
+            print(f"At the {kind} points {points}:")
+            print(table.round(3).to_string())
     print("saved", out)
 
 

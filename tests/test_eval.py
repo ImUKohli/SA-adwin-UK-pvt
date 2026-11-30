@@ -7,7 +7,7 @@ from run_experiment import fingerprint, make_plan, run, tune
 from sa_adwin.contracts import LABEL_COLUMNS, Signal
 from sa_adwin.data.inject import inject
 from sa_adwin.data.split import split
-from sa_adwin.eval.evaluate import match, score, station_days
+from sa_adwin.eval.evaluate import breakdown, match, score, station_days
 from sa_adwin.eval.postprocess import to_alerts
 
 T = pd.Timestamp
@@ -123,3 +123,20 @@ def test_fingerprint_tracks_config_and_data():
     other.loc[0, "speed"] += 0.001
     assert base != fingerprint(cfg, [(1, other)])
     assert base != fingerprint(cfg | {"tuning": {"b": 3}}, [(1, long)])
+
+
+def test_breakdown_at_operating_points():
+    rows = [
+        ("m", 1.0, "step", 0.2, True, True, 5.0, 15),
+        ("m", 1.0, "step", 0.5, False, False, np.nan, 60),
+        ("m", 1.0, "jam", 0.5, True, True, 10.0, 15),
+        ("m", 2.0, "jam", 0.5, True, False, np.nan, 15),  # other knob value: ignored
+    ]
+    t0 = T("2017-03-14 08:00")
+    cols = ["method", "value", "shape", "severity", "peak", "detected", "latency_min"]
+    inc = pd.DataFrame([r[:7] for r in rows], columns=cols).assign(
+        onset=t0, end=[t0 + pd.Timedelta(minutes=r[7]) for r in rows]
+    )
+    b = breakdown(inc, {"m": 1.0}).loc["m"]
+    assert (b["step"], b["jam"], b["50%"], b["15 min"], b["60 min"]) == (0.5, 1.0, 0.5, 1.0, 0.0)
+    assert (b["peak"], b["off-peak"], b["step_latency_median"]) == (1.0, 0.0, 5.0)

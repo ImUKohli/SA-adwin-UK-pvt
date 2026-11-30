@@ -205,6 +205,42 @@ Reading E7 (validation only; the test weeks are still unopened):
   an hour. SA-ADWIN may gain more from removing the local level than from seasonality. Needs an
   ablation before the paper claims a seasonal effect.
 
+| E8 | 11-29 | Which incidents does each method catch, and G3? | Table below | SA-ADWIN has the best rush-hour recall; Z-score fails on gradual drops; G3 met | preliminary (validation) |
+| E9 | 11-29 | G4 memory and G5 throughput | Memory flat 1x-4x; >= 237k records/s per core | G4 and G5 met for all four | preliminary |
+
+**E8 detail.** `python scripts/run_experiment.py --settings configs/tuned.yaml`, validation, seeds
+101-105, 900 incidents, recall at each method's matched-recall point (E7):
+
+| Method | step | ramp | queue | stop&go | jam | 20% | 50% | 15 min | 60 min | off-peak | peak | step delay med / p90 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Z-score | 0.706 | 0.306 | 0.267 | 0.672 | 0.689 | 0.350 | 0.683 | 0.457 | 0.580 | 0.664 | 0.391 | 0 / 0 |
+| HW + threshold | 0.594 | 0.533 | 0.478 | 0.539 | 0.478 | 0.210 | 0.787 | 0.500 | 0.547 | 0.578 | 0.471 | 0 / 0 |
+| Vanilla ADWIN | 0.617 | 0.544 | 0.489 | 0.444 | 0.517 | 0.293 | 0.713 | 0.323 | 0.693 | 0.578 | 0.467 | 15 / 30 |
+| SA-ADWIN | 0.617 | 0.467 | 0.422 | 0.489 | 0.539 | 0.283 | 0.700 | 0.320 | 0.670 | 0.516 | **0.498** | 15 / 25 |
+
+- **Rush hour, the case the project is about:** SA-ADWIN has the highest peak recall of the four
+  (0.498), Z-score the lowest (0.391). Off-peak, Z-score is best.
+- **Z-score's lead comes from sudden drops.** It catches 31% of ramps and 27% of queues, against
+  45-53% for the others. This confirms threat 1 in section 8.
+- **G3 met on validation:** SA-ADWIN's median delay on sudden drops equals Vanilla's (15 min).
+- **F9 confirmed on data:** both ADWINs catch about 32% of 15-min incidents, HW + threshold 50%.
+- At the 0.5 false-alert budget, SA-ADWIN beats Vanilla ADWIN on every shape, severity and duration
+  (all in `breakdown_fa_budget.csv`).
+
+**E9 detail.** `python -m sa_adwin.eval.profile`, station 400001, validation week replayed 1x, 2x
+and 4x (2,016 to 8,064 records), frozen settings, run twice. Memory is what the detector holds after
+the stream, after one warm-up run (the first version counted start-up allocations; fixed).
+
+| Method | KB held 1x / 2x / 4x | Records per second, one core (lower of 2 runs) |
+|---|---|---|
+| Z-score | 1.55 / 1.55 / 1.54 | 554,000 |
+| HW + threshold | 17.6 / 17.6 / 17.5 | 617,000 |
+| Vanilla ADWIN | 1.40 / 1.37 / 1.34 | 237,000 |
+| SA-ADWIN | 4.8 / 4.6-4.7 / 4.7 | 426,000 |
+
+Live data needs 1 record per 5 min per sensor, so one core could serve over 70 million sensors at
+the slowest rate. tracemalloc sees Python allocations only; River's compiled code may hold more.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
@@ -265,7 +301,7 @@ conclusion, status. Failed and negative runs get a row too.
 | Experimental setup | 5 | operating-point rule pending |
 | Results: trade-off curves, matched-recall table, per-shape | 6 | validation done (E7); waits for the test run |
 | Ablations: robust on/off, m 288/2016, clock 1/32, additive vs multiplicative HW | 6 | not run; multiplicative HW not built |
-| Memory and throughput (G4, G5) | 6 | not run |
+| Memory and throughput (G4, G5) | 6 | validation done (E9) |
 | Discussion, limitations | 7, 8 | ready to draft |
 
 ## 11. References
