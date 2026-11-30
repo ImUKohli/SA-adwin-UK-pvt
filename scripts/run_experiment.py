@@ -210,7 +210,7 @@ def main() -> None:
     metrics = metrics.merge(latency.reset_index(), on=KEY)
     for name, df in [("metrics", metrics), ("per_station", per_station), ("incidents", incidents)]:
         df.to_csv(out / f"{name}.csv", index=False)
-    cols = ["recall", "precision", "fa_per_station_day", "latency_median"]
+    cols = ["recall", "recall_balanced", "precision", "fa_per_station_day", "latency_median"]
     print(metrics.set_index(["method", "value"])[cols].round(3).to_string())
     if tuned:  # recall by incident type at each method's frozen operating point
         for kind in ("matched_recall", "fa_budget"):

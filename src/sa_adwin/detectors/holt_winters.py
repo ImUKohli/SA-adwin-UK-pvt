@@ -42,6 +42,8 @@ class SeasonalResidual:
 
     Robust update (F4): a residual beyond k * sd is clipped before Holt-Winters learns
     from it. alpha is set in the config, not fitted to one-step error (F8).
+    With sd_by_hour, "sd" is the residual spread for that hour of the day (F13), so a
+    rush-hour wobble and a night-time one are judged on their own scale.
     """
 
     def __init__(
@@ -53,8 +55,10 @@ class SeasonalResidual:
         gamma: float = 0.05,
         k: float = 3.0,
         robust: bool = True,
+        sd_by_hour: bool = False,
     ) -> None:
         self.m, self.k, self.robust = m, k, robust
+        self.sd_hour: np.ndarray | None = None
         cal = cal.dropna(subset=["speed"])
         ts = pd.DatetimeIndex(cal["ts"])
         speed = cal["speed"].to_numpy(float)
@@ -64,11 +68,18 @@ class SeasonalResidual:
         # sd and bounds come from week 2 forecast with a model that saw only week 1.
         self.hw = self._init(speed[first], slots[first], alpha, beta, gamma)
         self.sd = np.inf  # no clipping until sd is known
+        hours = np.asarray(ts.hour)[~first]
         res = np.array(
-            [self._step(y, s) for y, s in zip(speed[~first], slots[~first], strict=True)]
+            [
+                self._step(y, s, h)
+                for y, s, h in zip(speed[~first], slots[~first], hours, strict=True)
+            ]
         )
         self.sd = max(float(res.std()), 1e-6)
-        self.bounds = (float(res.min()), float(res.max()))
+        if sd_by_hour:
+            by_hour = pd.Series(res).groupby(hours).std(ddof=0).reindex(range(24))
+            self.sd_hour = np.maximum(by_hour.fillna(self.sd).to_numpy(), 0.1 * self.sd)
+        self._week2 = np.array([self.normalise(r, h) for r, h in zip(res, hours, strict=True)])
         self.hw = self._init(speed, slots, alpha, beta, gamma)
 
     def _init(self, speed, slots, alpha, beta, gamma) -> HoltWinters:
@@ -77,13 +88,29 @@ class SeasonalResidual:
         season = season.interpolate(limit_direction="both")  # slots with no calibration reading
         return HoltWinters(alpha, beta, gamma, level, 0.0, season)
 
-    def _step(self, speed: float, slot: int) -> float:
+    def scale_at(self, hour: int) -> float:
+        """The residual spread used for this hour: per hour if sd_by_hour, else one value."""
+        return float(self.sd_hour[hour]) if self.sd_hour is not None else self.sd
+
+    def normalise(self, res: float, hour: int) -> float:
+        """Residual in units of its hour's spread with sd_by_hour; unchanged otherwise."""
+        return res / self.sd_hour[hour] if self.sd_hour is not None else res
+
+    def input_bounds(self, quantile: float = 0.0) -> tuple[float, float]:
+        """Scaling bounds for ADWIN from week-2 (out-of-sample) residuals, F2 and F13.
+
+        quantile 0 gives the min and max; larger values clip the rarest tails.
+        """
+        lo, hi = np.quantile(self._week2, [quantile, 1 - quantile])
+        return float(lo), float(hi)
+
+    def _step(self, speed: float, slot: int, hour: int) -> float:
         expected = self.hw.forecast(slot)
         res = speed - expected
-        limit = self.k * self.sd
+        limit = self.k * self.scale_at(hour)
         learn = expected + min(max(res, -limit), limit) if self.robust else speed
         self.hw.update(learn, slot)
         return res
 
     def update(self, record: Record) -> float:
-        return self._step(record.speed, slot_of(record.ts, self.m))
+        return self._step(record.speed, slot_of(record.ts, self.m), record.ts.hour)

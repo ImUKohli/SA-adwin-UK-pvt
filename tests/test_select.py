@@ -52,3 +52,14 @@ def test_pool_sums_counts_before_dividing():
     r = pool(per, ["k"]).iloc[0]
     assert (r.recall, r.precision) == (0.5, 0.75)
     assert r.fa_per_station_day == pytest.approx(2 / 14) and np.isclose(r.f1, 0.6)
+
+
+def test_balanced_recall_weights_abrupt_and_gradual_equally():
+    per = pd.DataFrame(
+        {
+            "k": [1], "incidents": [10], "detected": [7], "alerts": [7], "false_alerts": [0],
+            "days": [1.0], "incidents_abrupt": [6], "detected_abrupt": [6],
+        }
+    )  # fmt: skip
+    r = pool(per, ["k"]).iloc[0]
+    assert r.recall == 0.7 and r.recall_balanced == pytest.approx((1.0 + 0.25) / 2)

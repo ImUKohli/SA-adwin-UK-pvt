@@ -13,6 +13,10 @@ from sa_adwin.contracts import STEPS_PER_DAY
 from sa_adwin.data.inject import is_peak
 
 GRACE_MIN = 15
+# Shapes that reach >= 92% of their full drop in the first reading. Pooled recall weights
+# them 3:2 over gradual ones, which favours abrupt-change detectors; recall_balanced
+# weights the two groups equally (F13).
+ABRUPT_SHAPES = ("step", "stop_and_go", "jam")
 
 
 def match(
@@ -50,9 +54,12 @@ def score(incidents: pd.DataFrame, alerts: pd.DataFrame, days: float, peak_days:
     false = alerts[~alerts["matched"]]
     n_peak = int(is_peak(pd.DatetimeIndex(false["ts"])).sum())
     lat = incidents["latency_min"].dropna()
+    abrupt = incidents["shape"].isin(ABRUPT_SHAPES)
     return {
         "incidents": len(incidents),
         "detected": int(incidents["detected"].sum()),
+        "incidents_abrupt": int(abrupt.sum()),
+        "detected_abrupt": int(incidents.loc[abrupt, "detected"].sum()),
         "alerts": len(alerts),
         "false_alerts": len(false),
         "recall": incidents["detected"].mean() if len(incidents) else np.nan,

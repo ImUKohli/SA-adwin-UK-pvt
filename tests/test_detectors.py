@@ -8,7 +8,7 @@ from sa_adwin.contracts import Record
 from sa_adwin.data.split import split
 from sa_adwin.data.stream import replay, run_stream
 from sa_adwin.detectors import METHODS
-from sa_adwin.detectors.adwin_vanilla import ScaledADWIN, Scaler01
+from sa_adwin.detectors.adwin_vanilla import ScaledADWIN, Scaler01, VanillaADWIN
 from sa_adwin.detectors.holt_winters import HoltWinters, SeasonalResidual, slot_of
 
 
@@ -145,3 +145,38 @@ def test_profile_memory_flat_and_throughput(parts):
     assert (t["records_per_s"] > 1000).all()
     for m in ("zscore", "hw_threshold"):  # fixed-size state: no growth with stream length
         assert abs(t.loc[m, "kb_4x"] - t.loc[m, "kb_1x"]) < 2
+
+
+def test_vanilla_scaling_ignores_missing_calibration_readings(parts):
+    cal = parts["calibration"].copy()
+    clean = VanillaADWIN(cal).core.scaler
+    cal.loc[cal.index[:12], "speed"] = np.nan  # e.g. the daylight-saving hour
+    gappy = VanillaADWIN(cal).core.scaler
+    assert np.isfinite([gappy.lo, gappy.span]).all()
+    assert (gappy.lo, gappy.span) == pytest.approx((clean.lo, clean.span), abs=1.0)
+
+
+def test_hourly_spread_and_tail_clipping(parts):
+    cal = parts["calibration"]
+    flat = SeasonalResidual(cal)
+    hourly = SeasonalResidual(cal, sd_by_hour=True)
+    assert flat.sd_hour is None and hourly.sd_hour.shape == (24,)
+    assert hourly.normalise(2.0, 8) == pytest.approx(2.0 / hourly.sd_hour[8])
+    assert flat.normalise(2.0, 8) == 2.0
+    lo0, hi0 = flat.input_bounds(0.0)
+    lo5, hi5 = flat.input_bounds(0.05)
+    assert lo0 < lo5 < hi5 < hi0  # clipping the tails narrows the range
+
+
+def test_tail_clipping_makes_adwin_react_sooner():
+    rng = np.random.default_rng(0)
+    calm = list(60 + rng.normal(0, 2, 300))
+    stream = calm + [52.0] * 40  # a modest, lasting drop after 300 calm readings
+
+    def first_alert(q):
+        lo, hi = np.quantile(calm + [10.0, 110.0], [q, 1 - q])  # rare extremes in calibration
+        core = ScaledADWIN(Scaler01(lo, hi), delta=0.002, min_window_length=1, grace_period=1)
+        hits = [i for i, x in enumerate(stream) if core.update(x) is not None and i >= 300]
+        return hits[0] if hits else len(stream)
+
+    assert first_alert(0.05) < first_alert(0.0)

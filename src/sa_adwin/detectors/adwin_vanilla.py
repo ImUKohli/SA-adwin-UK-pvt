@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 from river.drift import ADWIN
 
@@ -40,9 +41,12 @@ def shift_signal(record: Record, name: str, shift: float | None) -> Signal | Non
 class VanillaADWIN:
     name = "adwin_vanilla"
 
-    def __init__(self, cal: pd.DataFrame, delta: float = 0.002, **adwin) -> None:
-        scaler = Scaler01(float(cal["speed"].min()), float(cal["speed"].max()))
-        self.core = ScaledADWIN(scaler, delta, **adwin)
+    def __init__(
+        self, cal: pd.DataFrame, delta: float = 0.002, quantile: float = 0.0, **adwin
+    ) -> None:
+        # quantile 0 scales by the calibration min and max; larger clips rare tails (F13)
+        lo, hi = np.nanquantile(cal["speed"].to_numpy(float), [quantile, 1 - quantile])
+        self.core = ScaledADWIN(Scaler01(float(lo), float(hi)), delta, **adwin)
 
     def update(self, record: Record) -> Signal | None:
         return shift_signal(record, self.name, self.core.update(record.speed))

@@ -15,8 +15,11 @@ class SAADWIN:
     def __init__(
         self, cal: pd.DataFrame, delta: float = 0.002, adwin: dict | None = None, **hw
     ) -> None:
+        adwin = dict(adwin or {})
+        quantile = adwin.pop("quantile", 0.0)  # same scaling rule as Vanilla ADWIN (F13)
         self.residual = SeasonalResidual(cal, **hw)
-        self.core = ScaledADWIN(Scaler01(*self.residual.bounds), delta, **(adwin or {}))
+        self.core = ScaledADWIN(Scaler01(*self.residual.input_bounds(quantile)), delta, **adwin)
 
     def update(self, record: Record) -> Signal | None:
-        return shift_signal(record, self.name, self.core.update(self.residual.update(record)))
+        x = self.residual.normalise(self.residual.update(record), record.ts.hour)
+        return shift_signal(record, self.name, self.core.update(x))

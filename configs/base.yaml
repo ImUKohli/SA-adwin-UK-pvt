@@ -52,8 +52,8 @@ experiment:
 tuning:                       # F12, fixed before tuning; validation week only
   fa_max: 1.0                 # settings ranked by mean best recall over budgets 0..fa_max
   fa_budget: 0.5              # secondary operating point
-  grid:                       # 12 settings per method; sa_adwin inherits Vanilla's ADWIN settings
-    zscore: {window: [12, 6, 24, 48], min_sd: [1.0, 0.5, 2.0]}
-    hw_threshold: {m: [2016, 288], alpha: [0.001, 0.0, 0.005, 0.02, 0.05, 0.1]}
-    adwin_vanilla: {min_window_length: [1, 3, 5], grace_period: [1, 5], max_buckets: [5, 20]}
-    sa_adwin: {m: [2016, 288], alpha: [0.001, 0.0, 0.005, 0.02, 0.05, 0.1]}
+  grid:                       # v2 (F13): 28 settings per method; sa_adwin inherits Vanilla's ADWIN settings
+    zscore: {window: [12, 6, 9, 18, 24, 36, 48], min_sd: [1.0, 0.25, 0.5, 2.0]}
+    hw_threshold: {m: [2016, 288], alpha: [0.001, 0.005, 0.02, 0.05, 0.1, 0.2, 0.3], sd_by_hour: [false, true]}
+    adwin_vanilla: {quantile: [0.0, 0.001, 0.005, 0.01, 0.02, 0.05, 0.1], min_window_length: [1, 3], max_buckets: [5, 20]}
+    sa_adwin: {m: [2016, 288], alpha: [0.001, 0.005, 0.02, 0.05, 0.1, 0.2, 0.3], sd_by_hour: [false, true]}

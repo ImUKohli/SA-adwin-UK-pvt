@@ -241,6 +241,22 @@ the stream, after one warm-up run (the first version counted start-up allocation
 Live data needs 1 record per 5 min per sensor, so one core could serve over 70 million sensors at
 the slowest rate. tracemalloc sees Python allocations only; River's compiled code may hold more.
 
+**v2 plan (F13), committed before running.** After E7-E8 we audited the evaluation for bias and
+changed methods symmetrically. What changes and why it is fair:
+
+| Change | Applies to | Why |
+|---|---|---|
+| Scaling clips calibration tails at quantile q (grid 0-0.1; q = 0 is v1) | Both ADWINs (SA inherits Vanilla's q) | Min-max bounds include real incidents and squash drops |
+| Residual spread per hour of day (option) | Both HW methods | Rush-hour residuals vary more than night ones |
+| alpha up to 0.3; m 288 or 2016 | Both HW methods | v1 winner sat at the grid edge |
+| More windows (7) and sd floors (4) | Z-score | Equal budget: 28 settings for every method |
+| Recall with abrupt and gradual incidents weighted 50/50 | Reporting, all methods | Pooled recall weights abrupt shapes 3:2 |
+
+Unchanged: rule F12 (primary ranking still on pooled recall), knobs, data, seeds, test weeks.
+Check before running: v2 code with v1 settings reproduces all 64 E7 rows and both E8 tables
+exactly. That check caught a bug (missing calibration readings broke the new Vanilla scaling), fixed
+and tested.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
@@ -276,6 +292,10 @@ conclusion, status. Failed and negative runs get a row too.
 - **Independence.** Seeds share traffic, and nearby sensors are correlated, so sensor-level tests
   overstate the evidence.
 - **External.** One region, one year (2017), 5-minute data only.
+- **Shape mix.** 3 of 5 shapes start abruptly, so pooled recall favours abrupt-change detectors.
+  Reported alongside recall weighting abrupt and gradual incidents equally (F13).
+- **Development on validation.** v2 changes were made after seeing E7-E8 on the same week. The
+  test weeks remain unseen; all variants tried are logged.
 
 ## 9. Open questions
 

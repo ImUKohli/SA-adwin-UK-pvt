@@ -11,6 +11,11 @@ def pool(per_station: pd.DataFrame, by: list[str]) -> pd.DataFrame:
     cols = ["incidents", "detected", "alerts", "false_alerts", "days"]
     g = per_station.groupby(by, sort=False)[cols].sum().reset_index()
     g["recall"] = g["detected"] / g["incidents"]
+    split = ["incidents_abrupt", "detected_abrupt"]
+    if set(split) <= set(per_station.columns):  # F13: abrupt and gradual weighted equally
+        n = per_station.groupby(by, sort=False)[split].sum().reset_index(drop=True)
+        gradual = (g["detected"] - n["detected_abrupt"]) / (g["incidents"] - n["incidents_abrupt"])
+        g["recall_balanced"] = (n["detected_abrupt"] / n["incidents_abrupt"] + gradual) / 2
     g["precision"] = (g["alerts"] - g["false_alerts"]) / g["alerts"].where(g["alerts"] > 0)
     g["fa_per_station_day"] = g["false_alerts"] / g["days"]
     pr = g["precision"].fillna(0) + g["recall"]
