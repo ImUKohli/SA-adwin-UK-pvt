@@ -17,7 +17,7 @@ State: todo / doing / done. Update your row in the same PR as the change.
 | S6 Filter + S7 Evaluate | Utkarsh | Nov 24 | Same path for all 4; hand-checked on 3-incident toy stream | done (built by Om; Utkarsh to review) |
 | Shared skeleton (contracts.py, fixtures, config) | Om | Nov 18 | Detector + Signal contract, synthetic fixtures | done (needs Jasmit + Utkarsh approval) |
 | **Gate 1** | All | Tue Nov 24 | All 4 methods run on 1 station -> metrics CSV | done (runs; team sign-off pending) |
-| S8 Sweeps on validation week | Jasmit + Utkarsh | Dec 1 | Operating points chosen | done (rule F12, configs/tuned.yaml, RESEARCH_LOG E7) |
+| S8 Sweeps on validation week | Jasmit + Utkarsh | Dec 1 | Operating points chosen | done (v2 retune, rule F12, configs/tuned.yaml, RESEARCH_LOG E10) |
 | S8 Test runs (all stations x 5 seeds) | Om | Dec 1 | Parallelised; one command reproduces | todo |
 | Trade-off curves + matched-recall table | Utkarsh | Dec 1 | Recall vs false alerts per station-day | todo |
 | **Gate 2** | All | Tue Dec 1 | Headline table checked vs 5 success criteria | todo |

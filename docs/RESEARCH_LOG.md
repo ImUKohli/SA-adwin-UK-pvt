@@ -257,6 +257,47 @@ Check before running: v2 code with v1 settings reproduces all 64 E7 rows and bot
 exactly. That check caught a bug (missing calibration readings broke the new Vanilla scaling), fixed
 and tested.
 
+| E10 | 11-29 | v2 retuning (F13), same rule F12 | Tables below; settings in `configs/tuned.yaml` (v1 kept as `configs/tuned_v1.yaml`) | SA-ADWIN improved most: 79% fewer false alerts than Vanilla at target recall. HW + threshold now best overall | preliminary (validation) |
+
+**E10 detail.** Commit 48b6a29, `run_experiment.py --tune`, then `--settings` for each file.
+Validation, seeds 101-105, 900 incidents. Balanced = recall with abrupt and gradual incidents 50/50.
+
+| Method | pAUC v1 -> v2 | v2 setting | Changed? |
+|---|---|---|---|
+| Z-score | 0.638 -> 0.650 | window 9, sd floor 0.5 | small gain |
+| HW + threshold | 0.577 -> **0.672** | m 2016, alpha 0.3 (grid edge), per-hour spread | large gain |
+| Vanilla ADWIN | 0.166 -> 0.166 | same as v1 (tail clipping not chosen) | none |
+| SA-ADWIN | 0.351 -> **0.566** | m 288, alpha 0.3 (grid edge), per-hour spread | largest gain |
+
+At the matched-recall points (target R* = 0.522, Vanilla's best F1, unchanged):
+
+| Method | v1 recall / balanced / FA / delay | v2 recall / balanced / FA / delay |
+|---|---|---|
+| Vanilla ADWIN | 0.522 / 0.521 / 0.931 / 20 | 0.522 / 0.521 / 0.931 / 20 |
+| SA-ADWIN | 0.507 / 0.496 / 0.741 / 20, misses R* | **0.529 / 0.531 / 0.198 / 20**, reaches R* |
+| HW + threshold | 0.524 / 0.521 / 0.269 / 0 | 0.552 / 0.545 / **0.065** / 0 |
+| Z-score | 0.528 / 0.488 / 0.110 / 0 | 0.560 / 0.520 / 0.145 / 0 |
+
+At the 0.5 false-alert budget (v2): HW + threshold 0.736 recall, Z-score 0.710, SA-ADWIN 0.641,
+Vanilla 0.071.
+
+Reading E10:
+- **G1 and G2 now met on validation:** SA-ADWIN raises 79% fewer false alerts than Vanilla ADWIN
+  (0.198 vs 0.931) at higher recall (0.529 vs 0.522).
+- **G3 now fails at the matched point:** median delay on sudden drops is 20 min vs Vanilla's 15
+  (+33%, limit 20%). At the budget point SA-ADWIN's is 15.
+- **Balanced recall:** SA-ADWIN (0.531) is above Z-score (0.520) but below HW + threshold (0.545).
+  SA-ADWIN catches the most growing-queue incidents of all four (0.539).
+- **Rush hour:** v1's SA-ADWIN lead at peak is gone (v2 peak recall: Vanilla 0.467, HW 0.438,
+  Z-score 0.420, SA-ADWIN 0.411).
+- **HW + threshold is now the best method** on false alerts and balanced recall. The per-hour spread
+  drives most of the gain for both Holt-Winters methods.
+- **Grid edges again:** both HW methods chose alpha 0.3, the largest tried. With alpha 0.3, HW adapts
+  within about 15 min, so it acts more like a local-level tracker than a seasonal model. The paper
+  cannot claim a seasonal effect without the ablation (open question 8).
+- **Overfitting risk:** 28 settings were tried per method on one validation week. Only the test
+  weeks can confirm these gains.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
@@ -319,7 +360,7 @@ conclusion, status. Failed and negative runs get a row too.
 | Data and incident injection | 2, 3 | ready to draft; sensor rule open |
 | Methods | 4 | ready to draft; tuned settings pending |
 | Experimental setup | 5 | operating-point rule pending |
-| Results: trade-off curves, matched-recall table, per-shape | 6 | validation done (E7); waits for the test run |
+| Results: trade-off curves, matched-recall table, per-shape | 6 | validation done (E7, E10); waits for the test run |
 | Ablations: robust on/off, m 288/2016, clock 1/32, additive vs multiplicative HW | 6 | not run; multiplicative HW not built |
 | Memory and throughput (G4, G5) | 6 | validation done (E9) |
 | Discussion, limitations | 7, 8 | ready to draft |
