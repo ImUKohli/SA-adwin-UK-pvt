@@ -169,6 +169,42 @@ Reading E6:
 - For every ADWIN point, some Z-score point has both higher recall and fewer false alerts.
 - One seed and no confidence intervals: directions, not findings.
 
+| E7 | 11-29 | Tuning by rule F12 | Table below; settings in `configs/tuned.yaml` | SA-ADWIN beats Vanilla ADWIN on false alerts at almost equal recall; simple baselines still ahead | preliminary (validation) |
+
+**E7 detail.** Commit 268e08b, `python scripts/run_experiment.py --tune`, then
+`--settings configs/tuned.yaml` for the curves. Validation week, seeds 101-105, 30 sensors, 900
+incidents, counts pooled. Chosen settings:
+
+| Method | Setting chosen (of 12) | pAUC best / median |
+|---|---|---|
+| Z-score | window 12, sd floor 0.5 | 0.638 / 0.609 |
+| HW + threshold | m 2016, alpha 0.02 | 0.577 / 0.552 |
+| Vanilla ADWIN | min window 1, grace 1, max buckets 20 | 0.166 / 0.138 |
+| SA-ADWIN | m 288, **alpha 0.1** (largest in grid), Vanilla's ADWIN settings | 0.351 / 0.304 |
+
+Operating points (R4-R5). Target recall R* = 0.522, Vanilla ADWIN's best F1 (delta 0.99).
+
+| Method | Matched-recall point | Recall | FA | Lat. | | FA <= 0.5 point | Recall | FA |
+|---|---|---|---|---|---|---|---|---|
+| Vanilla ADWIN | delta 0.99 | 0.522 | 0.931 | 20 | | delta 0.002 | 0.071 | 0.454 |
+| SA-ADWIN | delta 0.99, **does not reach R*** | 0.507 | 0.741 | 20 | | delta 0.6 | 0.406 | 0.494 |
+| HW + threshold | threshold 4 | 0.524 | 0.269 | 0 | | threshold 3 | 0.672 | 0.458 |
+| Z-score | threshold 12 | 0.528 | 0.110 | 0 | | threshold 7 | 0.683 | 0.409 |
+
+Reading E7 (validation only; the test weeks are still unopened):
+- G1 direction holds: SA-ADWIN 0.741 vs 0.931 false alerts per station-day, 20% fewer.
+- SA-ADWIN misses R* by 1.5 points (0.507 vs 0.522). G2 allows 5 points, but R5 still marks it
+  "does not reach". Median latency is equal (20 min); G3 (sudden drops only) is not computed yet.
+- At a budget of 0.5 false alerts per day, SA-ADWIN catches 41% and Vanilla 7%.
+- Z-score and HW + threshold reach the same recall with 7x and 3x fewer false alerts than
+  SA-ADWIN, with a reported latency of 0 (the onset step itself).
+- **Grid edges.** SA-ADWIN's winner is the largest alpha tried, and Vanilla's reference is the
+  largest delta. Better settings may lie outside the grid. Extending it now would be a post-hoc change
+  and must be logged as such if the team decides to.
+- **F8 revisited.** Tuning preferred alpha 0.1 with a daily season: Holt-Winters adapts within about
+  an hour. SA-ADWIN may gain more from removing the local level than from seasonality. Needs an
+  ablation before the paper claims a seasonal effect.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
@@ -185,6 +221,7 @@ conclusion, status. Failed and negative runs get a row too.
 | 11-21 | ADWIN works at its usual delta | Too few points in a short incident | Looser windows, delta to 0.9 (F9) |
 | 11-21 | Tuning runs in one sitting | First run stopped by us after about 9 min; nothing had been reported | Save points per method and seed; Z-score arithmetic 10x faster with identical signals (480 runs). Rule F12 unchanged |
 | 11-21 | Gap filling is harmless | It uses a later reading | Imputed records skipped (F10) |
+| 11-29 | A small alpha keeps incidents in the residual (F8) | Tuning chose alpha 0.1, the grid's largest | Kept the rule's choice; ablation added to open questions |
 
 ## 8. Threats to validity
 
@@ -206,11 +243,13 @@ conclusion, status. Failed and negative runs get a row too.
 
 ## 9. Open questions
 
-1. Tune HW (alpha, gamma, m 288 vs 2016, k) on validation, with an equal budget for every method.
-2. Fix the rule for choosing operating points **before** opening the test weeks.
+1. ~~Tune on validation~~ done (E7). ~~Fix the operating-point rule~~ done (F12).
+2. Grid edges (E7): extend alpha and delta as a declared, logged deviation, or keep the grid?
 3. Sensor selection: keep the lowest IDs, or choose by a stated rule (e.g. congestion in calibration)?
 4. Rerun E3 and E4 as kept scripts, or drop them from the paper.
-5. More validation seeds: one is thin for tuning.
+5. ~~More validation seeds~~ done: 101-105.
+8. Ablation: SA-ADWIN with alpha 0.1 at m 288 vs 2016, and vs small alpha, to show where its gain comes from.
+9. Before the one test run: team sign-off on injection plot, `contracts.py` and `configs/tuned.yaml`.
 6. If simple baselines stay ahead, frame the paper on when seasonal removal helps ADWIN and where
    ADWIN stops being useful at 5-minute data.
 7. Team sign-off on the injection plot and on `contracts.py` is still open.
@@ -224,7 +263,7 @@ conclusion, status. Failed and negative runs get a row too.
 | Data and incident injection | 2, 3 | ready to draft; sensor rule open |
 | Methods | 4 | ready to draft; tuned settings pending |
 | Experimental setup | 5 | operating-point rule pending |
-| Results: trade-off curves, matched-recall table, per-shape | 6 | waits for tuning, then test |
+| Results: trade-off curves, matched-recall table, per-shape | 6 | validation done (E7); waits for the test run |
 | Ablations: robust on/off, m 288/2016, clock 1/32, additive vs multiplicative HW | 6 | not run; multiplicative HW not built |
 | Memory and throughput (G4, G5) | 6 | not run |
 | Discussion, limitations | 7, 8 | ready to draft |
