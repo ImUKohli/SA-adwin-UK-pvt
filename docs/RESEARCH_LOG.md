@@ -298,6 +298,13 @@ Reading E10:
 - **Overfitting risk:** 28 settings were tried per method on one validation week. Only the test
   weeks can confirm these gains.
 
+**E11 plan (ablation), committed before running.** Question: what causes SA-ADWIN's v2 gain, and
+what limits it? Each variant changes one thing in a frozen v2 setting (`ablations:` in
+`configs/base.yaml`, 21 variants), validation week, seeds 101-105, full knob sweep. Reported: pAUC and
+the fewest false alerts at the frozen target recall 0.522. The ablation never selects or changes
+settings; alpha 0.5 and 0.7 lie beyond the tuning grid and are diagnostic only. The three base rows
+must reproduce E10 (pAUC 0.566, 0.672, 0.166).
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 

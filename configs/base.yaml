@@ -57,3 +57,26 @@ tuning:                       # F12, fixed before tuning; validation week only
     hw_threshold: {m: [2016, 288], alpha: [0.001, 0.005, 0.02, 0.05, 0.1, 0.2, 0.3], sd_by_hour: [false, true]}
     adwin_vanilla: {quantile: [0.0, 0.001, 0.005, 0.01, 0.02, 0.05, 0.1], min_window_length: [1, 3], max_buckets: [5, 20]}
     sa_adwin: {m: [2016, 288], alpha: [0.001, 0.005, 0.02, 0.05, 0.1, 0.2, 0.3], sd_by_hour: [false, true]}
+
+ablations:                    # E11: one change to a frozen v2 setting; validation only, never selects
+  - {name: sa_base, method: sa_adwin}
+  - {name: sa_flat_spread, method: sa_adwin, change: {sd_by_hour: false}}
+  - {name: sa_no_season, method: sa_adwin, change: {m: 1}}            # level only, no daily pattern
+  - {name: sa_weekly, method: sa_adwin, change: {m: 2016}}
+  - {name: sa_alpha_0.001, method: sa_adwin, change: {alpha: 0.001}}  # slow: seasonal model
+  - {name: sa_alpha_0.02, method: sa_adwin, change: {alpha: 0.02}}
+  - {name: sa_alpha_0.1, method: sa_adwin, change: {alpha: 0.1}}
+  - {name: sa_alpha_0.5, method: sa_adwin, change: {alpha: 0.5}}      # beyond grid: diagnostic only
+  - {name: sa_alpha_0.7, method: sa_adwin, change: {alpha: 0.7}}      # beyond grid: diagnostic only
+  - {name: sa_no_robust, method: sa_adwin, change: {robust: false}}
+  - {name: sa_clock_32, method: sa_adwin, change: {adwin: {clock: 32}}}
+  - {name: sa_clip_0.05, method: sa_adwin, change: {adwin: {quantile: 0.05}}}
+  - {name: hw_base, method: hw_threshold}
+  - {name: hw_flat_spread, method: hw_threshold, change: {sd_by_hour: false}}
+  - {name: hw_no_season, method: hw_threshold, change: {m: 1}}
+  - {name: hw_daily, method: hw_threshold, change: {m: 288}}
+  - {name: hw_alpha_0.001, method: hw_threshold, change: {alpha: 0.001}}
+  - {name: hw_alpha_0.5, method: hw_threshold, change: {alpha: 0.5}}  # beyond grid: diagnostic only
+  - {name: hw_no_robust, method: hw_threshold, change: {robust: false}}
+  - {name: vanilla_base, method: adwin_vanilla}
+  - {name: vanilla_clock_32, method: adwin_vanilla, change: {clock: 32}}

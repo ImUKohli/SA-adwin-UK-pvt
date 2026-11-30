@@ -3,6 +3,7 @@
 python scripts/run_experiment.py                  # validation sweep
 python scripts/run_experiment.py --stations 1     # quick run (Gate 1)
 python scripts/run_experiment.py --tune           # writes configs/tuned.yaml (F12)
+python scripts/run_experiment.py --ablate --settings configs/tuned.yaml   # one change at a time
 python scripts/run_experiment.py --split test --settings configs/tuned.yaml
 
 Tuning can be stopped at any time; the same command resumes from its save points.
@@ -170,6 +171,40 @@ def tune(
     return tuned, pd.concat(tables, ignore_index=True)
 
 
+def merged(base: dict, change: dict) -> dict:
+    """base with change applied; nested dicts (the ADWIN settings) are merged, not replaced."""
+    out = dict(base)
+    for k, v in change.items():
+        out[k] = merged(base.get(k, {}), v) if isinstance(v, dict) else v
+    return out
+
+
+def ablate(
+    pool: Pool, jobs: list[tuple], exp: dict, tuned: dict, variants: list[dict], save: Path
+) -> pd.DataFrame:
+    """Each variant = one method's frozen setting with one declared change, over the full knob.
+
+    Scored like tuning: partial AUC, and the fewest false alerts at the frozen target recall.
+    Nothing here selects or writes settings.
+    """
+    save.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for v in variants:
+        method = v["method"]
+        setting = merged(tuned["settings"][method], v.get("change", {}))
+        tag = hashlib.sha256(json.dumps(setting, sort_keys=True).encode()).hexdigest()[:8]
+        plan = make_plan(exp["knobs"], {method: [setting]})
+        pts = select.pool(run_saved(pool, jobs, plan, exp, f"{v['name']}_{tag}", save), KEY)
+        p, reached = select.matched_recall_point(pts, tuned["target_recall"])
+        rows.append({
+            "variant": v["name"], "method": method, "change": json.dumps(v.get("change", {})),
+            "pauc": select.partial_auc(pts["fa_per_station_day"], pts["recall"], exp["fa_max"]),
+            "knob": p["value"], "recall": p["recall"], "recall_balanced": p["recall_balanced"],
+            "fa_per_station_day": p["fa_per_station_day"], "reaches_target": reached,
+        })  # fmt: skip
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", default="configs/base.yaml")
@@ -177,12 +212,16 @@ def main() -> None:
     ap.add_argument("--stations", type=int, default=None, help="first N stations (default all)")
     ap.add_argument("--settings", default=None, help="tuned settings file, required for test")
     ap.add_argument("--tune", action="store_true", help="select settings on validation")
+    ap.add_argument("--ablate", action="store_true", help="one-change variants, validation")
     args = ap.parse_args()
-    if args.split == "test" and (args.tune or not args.settings):
-        ap.error("test runs need frozen --settings and cannot be tuned on")
+    if args.split == "test" and (args.tune or args.ablate or not args.settings):
+        ap.error("test runs need frozen --settings and cannot be tuned or ablated on")
+    if args.ablate and (args.tune or not args.settings):
+        ap.error("--ablate needs frozen --settings and cannot be combined with --tune")
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     exp = cfg["experiment"]
-    out = Path(exp["out_dir"]) / ("tuning" if args.tune else args.split)
+    mode = "tuning" if args.tune else "ablation" if args.ablate else args.split
+    out = Path(exp["out_dir"]) / mode
     if args.stations:
         out = out.with_name(f"{out.name}_{args.stations}st")
     out.mkdir(parents=True, exist_ok=True)
@@ -197,6 +236,15 @@ def main() -> None:
             target = out / "tuned.yaml" if args.stations else Path("configs/tuned.yaml")
             target.write_text(yaml.safe_dump(tuned, sort_keys=False), encoding="utf-8")
             print(yaml.safe_dump(tuned, sort_keys=False), "\nsaved", target)
+            return
+        if args.ablate:
+            tuned = yaml.safe_load(Path(args.settings).read_text(encoding="utf-8"))
+            exp_ab = exp | {"fa_max": cfg["tuning"]["fa_max"]}
+            table = ablate(workers, jobs, exp_ab, tuned, cfg["ablations"], out / "save_points")
+            table.to_csv(out / "ablation.csv", index=False)
+            print(f"target recall {tuned['target_recall']:.3f}")
+            print(table.drop(columns="change").round(3).to_string(index=False))
+            print("saved", out)
             return
         settings, tuned = exp["settings"], None
         if args.settings:

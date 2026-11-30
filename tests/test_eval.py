@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from fixtures import INJECT_CFG, SPLIT, START, make_long
-from run_experiment import fingerprint, make_plan, run, tune
+from run_experiment import ablate, fingerprint, make_plan, merged, run, tune
 
 from sa_adwin.contracts import LABEL_COLUMNS, Signal
 from sa_adwin.data.inject import inject
@@ -140,3 +140,32 @@ def test_breakdown_at_operating_points():
     b = breakdown(inc, {"m": 1.0}).loc["m"]
     assert (b["step"], b["jam"], b["50%"], b["15 min"], b["60 min"]) == (0.5, 1.0, 0.5, 1.0, 0.0)
     assert (b["peak"], b["off-peak"], b["step_latency_median"]) == (1.0, 0.0, 5.0)
+
+
+def test_ablation_changes_one_thing_and_matches_its_base(tmp_path):
+    assert merged({"a": 1, "adwin": {"clock": 1, "q": 0}}, {"adwin": {"clock": 32}}) == {
+        "a": 1, "adwin": {"clock": 32, "q": 0},
+    }  # fmt: skip
+    parts = split(make_long(n_stations=1), START, SPLIT)
+    cal = parts["calibration"]
+    stream, labels = inject(parts["validation"], INJECT_CFG, seed=1, start=START)
+    job = (1, cal, cal.iloc[:0], stream, labels)
+
+    class Serial:
+        def map(self, f, jobs, chunksize=1):
+            return [f(j) for j in jobs]
+
+    exp = {"cooldown_min": 30, "grace_min": 15, "fa_max": 1.0,
+           "knobs": {"hw_threshold": {"threshold": [2, 4]}}}  # fmt: skip
+    base = {"m": 2016, "alpha": 0.01}
+    tuned = {"target_recall": 0.5, "settings": {"hw_threshold": base}}
+    variants = [
+        {"name": "base", "method": "hw_threshold"},
+        {"name": "no_season", "method": "hw_threshold", "change": {"m": 1}},
+    ]
+    t = ablate(Serial(), [job], exp, tuned, variants, tmp_path)
+    assert list(t["variant"]) == ["base", "no_season"]
+    direct = run(
+        Serial(), [job], make_plan(exp["knobs"], {"hw_threshold": [base]}), exp, keep=False
+    )[0]
+    assert t.loc[0, "recall"] in set(direct["recall"])  # the base row is the frozen setting itself
