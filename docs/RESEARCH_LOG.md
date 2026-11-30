@@ -305,6 +305,41 @@ the fewest false alerts at the frozen target recall 0.522. The ablation never se
 settings; alpha 0.5 and 0.7 lie beyond the tuning grid and are diagnostic only. The three base rows
 must reproduce E10 (pAUC 0.566, 0.672, 0.166).
 
+| E11 | 11-29 | What causes SA-ADWIN's v2 gain? | Table below; base rows reproduce E10 exactly | Per-hour spread, robust update and checking every reading matter most; the daily pattern helps modestly; alpha 0.3 is a true optimum | preliminary (validation) |
+
+**E11 detail.** Commit c40c0ea, `run_experiment.py --ablate --settings configs/tuned.yaml`.
+FA = fewest false alerts per station-day reaching recall 0.522 (or "misses" if none does).
+
+| Variant (one change) | SA-ADWIN pAUC | FA at target | HW + threshold pAUC | FA at target |
+|---|---|---|---|---|
+| **v2 as tuned** | **0.566** | **0.198** | **0.672** | **0.065** |
+| One spread for all hours | 0.373 | misses | 0.578 | 0.216 |
+| Robust update off | 0.381 | misses | 0.673 | 0.060 |
+| No daily pattern (level only) | 0.528 | 0.313 | 0.659 | 0.106 |
+| Weekly pattern instead of daily (SA) / daily instead of weekly (HW) | 0.490 | 0.231 | 0.659 | 0.108 |
+| alpha 0.001 (slow, purely seasonal) | 0.277 | 0.880 | 0.632 | 0.114 |
+| alpha 0.02 / 0.1 | 0.239 / 0.478 | 1.088 / 0.398 | | |
+| alpha 0.5 / 0.7 (beyond grid, diagnostic) | 0.506 / 0.460 | 0.231 / misses | 0.680 | 0.065 |
+| ADWIN checks every 32 readings | 0.122 | misses | | |
+| 5% tail clipping | 0.297 | 1.155 | | |
+
+Vanilla ADWIN checking every 32 readings: pAUC 0.166 -> 0.047, misses target.
+
+Reading E11 (one change at a time; interactions not tested):
+- **Per-hour spread is the largest single factor** for both HW methods. Without it SA-ADWIN drops
+  from 0.566 to 0.373.
+- **The robust update matters for SA-ADWIN** (0.381 without), not for HW + threshold.
+- **Checking every reading (F1) is essential:** with clock 32 both ADWINs collapse.
+- **The daily pattern helps, modestly:** removing it raises SA-ADWIN's false alerts at target by
+  58% (0.198 -> 0.313). A weekly pattern is worse than daily, likely because two calibration weeks
+  give only 2 readings per weekly slot. The paper can claim a seasonal contribution, but not as the
+  main one.
+- **alpha 0.3 is a real optimum for SA-ADWIN** (0.5 and 0.7 are worse), so the grid-edge worry is
+  resolved for it. For HW + threshold, 0.5 is marginally better (0.680 vs 0.672): unresolved, small.
+- **F8 revisited:** a slow, purely seasonal Holt-Winters (alpha 0.001) gives 4.4x more false alerts
+  than alpha 0.3. Fast level tracking plus the daily pattern works best.
+- Tail clipping hurts SA-ADWIN, consistent with tuning not choosing it.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
@@ -322,6 +357,7 @@ conclusion, status. Failed and negative runs get a row too.
 | 11-21 | Tuning runs in one sitting | First run stopped by us after about 9 min; nothing had been reported | Save points per method and seed; Z-score arithmetic 10x faster with identical signals (480 runs). Rule F12 unchanged |
 | 11-21 | Gap filling is harmless | It uses a later reading | Imputed records skipped (F10) |
 | 11-29 | A small alpha keeps incidents in the residual (F8) | Tuning chose alpha 0.1, the grid's largest | Kept the rule's choice; ablation added to open questions |
+| 11-29 | Seasonality is SA-ADWIN's main lever | Per-hour spread, robust update and clock 1 matter more; daily pattern adds a modest gain (E11) | Paper framing to follow E11 |
 
 ## 8. Threats to validity
 
@@ -352,7 +388,7 @@ conclusion, status. Failed and negative runs get a row too.
 3. Sensor selection: keep the lowest IDs, or choose by a stated rule (e.g. congestion in calibration)?
 4. Rerun E3 and E4 as kept scripts, or drop them from the paper.
 5. ~~More validation seeds~~ done: 101-105.
-8. Ablation: SA-ADWIN with alpha 0.1 at m 288 vs 2016, and vs small alpha, to show where its gain comes from.
+8. ~~Ablation of SA-ADWIN's components~~ done (E11). Not tested: interactions between changes.
 9. Before the one test run: team sign-off on injection plot, `contracts.py` and `configs/tuned.yaml`.
 6. If simple baselines stay ahead, frame the paper on when seasonal removal helps ADWIN and where
    ADWIN stops being useful at 5-minute data.
@@ -368,7 +404,7 @@ conclusion, status. Failed and negative runs get a row too.
 | Methods | 4 | ready to draft; tuned settings pending |
 | Experimental setup | 5 | operating-point rule pending |
 | Results: trade-off curves, matched-recall table, per-shape | 6 | validation done (E7, E10); waits for the test run |
-| Ablations: robust on/off, m 288/2016, clock 1/32, additive vs multiplicative HW | 6 | not run; multiplicative HW not built |
+| Ablations: robust on/off, m 288/2016, clock 1/32, additive vs multiplicative HW | 6 | done on validation (E11); multiplicative HW not built |
 | Memory and throughput (G4, G5) | 6 | validation done (E9) |
 | Discussion, limitations | 7, 8 | ready to draft |
 

@@ -21,7 +21,7 @@ State: todo / doing / done. Update your row in the same PR as the change.
 | S8 Test runs (all stations x 5 seeds) | Om | Dec 1 | Parallelised; one command reproduces | todo |
 | Trade-off curves + matched-recall table | Utkarsh | Dec 1 | Recall vs false alerts per station-day | todo |
 | **Gate 2** | All | Tue Dec 1 | Headline table checked vs 5 success criteria | todo |
-| Ablations, memory 1x/2x/4x, throughput | Jasmit | Dec 4 | Robust update, 288 vs 2016, clock 1 vs 32 | doing (memory + throughput done, E9; ablations todo) |
+| Ablations, memory 1x/2x/4x, throughput | Jasmit | Dec 4 | Robust update, 288 vs 2016, clock 1 vs 32 | done on validation (E9 memory/throughput, E11 ablations); test-week versions with the test run |
 | Demo plot + README | Om | Dec 4 | One station, alerts from 4 methods | todo |
 | **Code freeze** | All | Fri Dec 4 | No method changes after this | todo |
 | S9 Report + slides | All | Dec 7 | Every number traces to a results file | todo |
