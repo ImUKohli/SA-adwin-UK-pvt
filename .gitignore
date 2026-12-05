@@ -11,3 +11,6 @@ CLAUDE.md
 CLAUDE.local.md
 .claude/
 docs/handoffs/
+
+# Third-party code and data downloads (not ours; never committed)
+XXLTraffic-main/

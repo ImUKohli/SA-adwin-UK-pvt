@@ -7,8 +7,41 @@ new row that supersedes it) and a line to section 7 if the direction changed. A 
 the paper only if its row says **paper-ready**. [STATUS.md](STATUS.md) tracks tasks;
 [DECISIONS.md](DECISIONS.md) holds the wording of F1-F11, cited here by number.
 
-Contents: 1 Question · 2 Data · 3 Incidents · 4 Methods · 5 Evaluation · 6 Experiments ·
-7 Path · 8 Threats to validity · 9 Open questions · 10 Paper map · 11 References
+Contents: 0 Study 1 summary · 1 Question · 2 Data · 3 Incidents · 4 Methods · 5 Evaluation ·
+6 Experiments · 7 Path · 8 Threats to validity · 9 Open questions · 10 Paper map · 11 References
+
+## 0. Study 1 (PEMS-BAY 2017): completed workflow and result
+
+Study 1 is closed as of 2026-12-05 (commit 95559ae). Nothing in it changes from here; a second
+dataset is reported next to it, never in its place. Sections 1-11 hold the detail.
+
+| Step | What we did | Where | Commits |
+|---|---|---|---|
+| Data | PEMS-BAY speed, Feb 27 - Apr 9 2017, 30 sensors (lowest IDs; all 325 were 100% observed) | 2 | 673d14e |
+| Cleaning | Zeros to missing; fill gaps <= 15 min, flag them; drop sensors < 90% observed; never score or inject on filled readings | 2, F10 | 673d14e, afcb488 |
+| Split | Calibration weeks 1-2, validation 3, test 4-6 | 2 | 673d14e |
+| Incidents | 5 drop shapes x 3 severities x 3 durations, 6 per sensor-week, half in rush hour, >= 12 h apart; seeds 101-105 (val), 201-205 (test) | 3, F7 | 3d8f496 |
+| Methods | Z-score, HW + threshold, Vanilla ADWIN, SA-ADWIN; own Holt-Winters checked against statsmodels | 4 | b8ce9be |
+| Scoring | Drops only, 30-min cooldown; hit = alert in [onset, end + 15 min); false alerts per sensor-day | 5, F3, F11 | 00bffe3 |
+| Selection rule | Fixed before tuning: partial AUC, matched recall to Vanilla's best F1, equal budget | 5, F12 | 72c1043 |
+| Development | v1 -> v2 (bias audit, F13) -> ablation (E11) -> v3 final (F14), all on validation | E7-E12 | c19d584 to 28f76f4 |
+| Test | One run, frozen settings, declared beforehand | E13 | 5c1874b, 824b458 |
+| Statistics | Paired Wilcoxon over 30 sensors, 95% sensor-resampling intervals, Holm for secondary | E14 | ebf9a16, 95559ae |
+
+**Result (test, E13-E14).** SA-ADWIN vs Vanilla ADWIN: false alerts 0.272 vs 0.993 per sensor-day,
+lower on all 30 sensors (p < 0.0001); recall 0.564 vs 0.532, no significant difference (interval
+-1.0 to +7.2 points). The hypothesis holds. G1, G2, G4, G5 met; G3 (sudden-drop delay) not met.
+Z-score and HW + threshold raise significantly fewer false alerts than SA-ADWIN at similar recall;
+the hybrid SA-ADWIN fast is the best ADWIN-based method.
+
+**Known weaknesses, carried into Study 2's design:** sensors chosen by lowest ID; 60% of incident
+shapes start abruptly (favours Z-score); only 2 calibration weeks; three development rounds on one
+validation week (all tuned methods worsened on test); PEMS-BAY has no "% observed" field, so readings
+PeMS estimated cannot be told from measured ones; 2017 data, one region.
+
+Reproduce: `pip install -r requirements.txt`, then `python scripts/prepare_data.py`,
+`python scripts/run_experiment.py --split test --settings configs/tuned.yaml` and
+`python -m sa_adwin.eval.stats --split test`, all with `--config configs/base.yaml`.
 
 ## 1. Question
 
