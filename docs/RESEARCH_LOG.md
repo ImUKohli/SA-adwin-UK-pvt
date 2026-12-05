@@ -673,6 +673,64 @@ Reading E17:
   injected vs clean files) was not completed; QC (E15) passed. Team sign-off on injection plots
   was not obtained (owner's decision, as for E13).
 
+| E18 | 12-05 | Study 2 one-time test run (declared above) | Tables below; `runs/study2/test/` | Main hypothesis replicates: SA-ADWIN 74% fewer false alerts than Vanilla at equal recall, as in Study 1. SA-ADWIN not significantly different from the simple baselines. G3 fails | **Study 2 test result, frozen settings** |
+
+**E18 detail.** Commit 4cf47b7 (pushed before running), the two commands in the declaration, run
+once on 2026-12-05. Weeks 5-8, seeds 401-405, 30 sensors, 3,600 incidents. Nothing changed
+afterwards. Intervals: bootstrap over sensors, seeds summed per sensor (E14).
+
+At the frozen matched-recall points (Study 2 validation target 0.521):
+
+| Method | Recall | Precision | FA (val -> test) [95% CI] | Sudden-drop delay med / p90 | Peak recall |
+|---|---|---|---|---|---|
+| Vanilla ADWIN | 0.556 | 0.318 | 1.073 -> 1.021 [0.884, 1.165] | 15 / 35 | **0.515** |
+| SA-ADWIN | 0.543 | 0.640 | 0.135 -> 0.262 [0.151, 0.387] | 25 / 30 | 0.434 |
+| SA-ADWIN fast (hybrid) | 0.552 | 0.690 | 0.158 -> 0.318 [0.176, 0.488] | 0 / 30 | 0.421 |
+| HW + threshold | **0.584** | **0.794** | 0.120 -> **0.185** [0.086, 0.313] | 0 / 0 | 0.502 |
+| Z-score | 0.571 | 0.711 | 0.205 -> 0.199 [0.141, 0.261] | 0 / 0 | 0.459 |
+
+Recall on the gradual shapes (queue / ramp): Vanilla 0.502 / 0.577, SA-ADWIN 0.496 / 0.572, hybrid
+0.510 / 0.551, HW + threshold 0.436 / 0.561, Z-score 0.323 / 0.500.
+
+At the frozen 0.5-budget points: HW + threshold 0.792 recall at 0.532 FA (over budget), Z-score
+0.709 at 0.374, hybrid 0.706 at 0.487, SA-ADWIN 0.681 at 0.396, Vanilla 0.142 at 0.488.
+
+Paired tests over sensors (Holm-corrected for the secondary comparisons):
+
+| Comparison | Recall diff [95% CI], p | FA diff [95% CI], p | Sensors where first is better (FA) |
+|---|---|---|---|
+| SA-ADWIN vs Vanilla (primary) | -0.013 [-0.058, 0.030], 0.627 | **-0.759 [-0.899, -0.632], < 0.001** | 30 / 30 |
+| SA-ADWIN vs HW + threshold | -0.041 [-0.075, -0.008], 0.370 | +0.078 [-0.059, 0.223], 1.000 | 15 / 30 |
+| SA-ADWIN vs Z-score | -0.028 [-0.070, 0.012], 1.000 | +0.063 [-0.079, 0.225], 1.000 | 17 / 30 |
+| Hybrid vs Vanilla | -0.004 [-0.064, 0.057], 1.000 | **-0.703 [-0.867, -0.537], < 0.001** | 29 / 30 |
+| Hybrid vs SA-ADWIN | +0.009 [-0.023, 0.043], 1.000 | +0.056 [-0.011, 0.145], 1.000 | 14 / 30 |
+| HW + threshold vs Z-score | +0.013 [-0.031, 0.056], 1.000 | -0.015 [-0.122, 0.121], 0.144 | 19 / 30 |
+
+Against the goals (Study 2 test):
+- **G1 met:** SA-ADWIN 0.262 vs Vanilla 1.021 false alerts per station-day, 74% fewer, fewer on
+  all 30 sensors.
+- **G2 met:** SA-ADWIN recall 0.543 vs 0.556 (-1.3 points, inside the 5-point margin).
+- **G3 not met:** sudden-drop delay 25 vs 15 min (+67%, limit 20%); worse than Study 1 (+33%).
+  The hybrid alerts at once (median 0).
+
+Reading E18, next to E13 (Study 1 test) and E16 (transfer):
+- **The main hypothesis replicates.** On 2022 D4 data, a random sensor sample, half gradual
+  incidents and one tuning round, SA-ADWIN again has about three quarters fewer false alerts than
+  Vanilla ADWIN at equal recall. SA-ADWIN's false-alert rate is almost the same in all three test
+  runs: 0.272 (E13), 0.272 (E16), 0.262 (E18).
+- **SA-ADWIN is not significantly different from the simple baselines** on false alerts or recall
+  after correction. In Study 1 (E14) it was significantly worse on false alerts (Holm p = 0.018).
+- **The hybrid's advantage did not replicate:** 0.318 false alerts, more than SA-ADWIN (not
+  significant). In Study 1 it had the fewest (0.128).
+- **Validation to test:** SA-ADWIN and the hybrid doubled their false alerts (x1.9, x2.0), HW +
+  threshold x1.5, Z-score and Vanilla unchanged. One tuning round did not prevent this; week 4
+  alone appears to under-represent false alerts for the HW-based methods.
+- **HW + threshold has the fewest false alerts and the highest recall** at the matched points, but
+  exceeded the 0.5 budget at its budget point.
+- **Rush hour:** Vanilla ADWIN keeps the highest peak recall (0.515), as in E13.
+- **Not yet done:** the declared split into the 11 congested and 19 quiet sensors (blocked by tool
+  permissions on 2026-12-05).
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
