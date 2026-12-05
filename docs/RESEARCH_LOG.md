@@ -659,6 +659,20 @@ Reading E17:
 - **Five settings at grid edges.** With one round by declaration (F15), this is a stated limitation.
 - Only the one test run (weeks 5-8) can confirm any of this.
 
+**E18 declaration (Study 2 test run, F15), committed 2026-12-05 before running.**
+- Command: `python scripts/run_experiment.py --config configs/study2.yaml --split test --settings
+  configs/tuned_study2.yaml`, then `python -m sa_adwin.eval.stats --config configs/study2.yaml
+  --settings configs/tuned_study2.yaml`.
+- One run on Study 2 test weeks 5-8, seeds 401-405, 30 sensors, 3,600 incidents, with the frozen
+  `configs/tuned_study2.yaml` (E17) and its operating points. Clean week 4 is replayed, unscored,
+  before scoring (warm-up), as in E13.
+- Reported whatever it shows, next to E13 (Study 1) and E16 (transfer), overall and for the 11
+  congested and 19 quiet sensors. No method, setting or operating point changes after it.
+- Goals G1-G3 are checked as in E13; same E14 statistics, primary and secondary comparisons.
+- Known before running: the fuller data check (timestamps, outliers, flat runs per sensor,
+  injected vs clean files) was not completed; QC (E15) passed. Team sign-off on injection plots
+  was not obtained (owner's decision, as for E13).
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
