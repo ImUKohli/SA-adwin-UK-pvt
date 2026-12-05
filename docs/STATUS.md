@@ -18,9 +18,9 @@ State: todo / doing / done. Update your row in the same PR as the change.
 | Shared skeleton (contracts.py, fixtures, config) | Om | Nov 18 | Detector + Signal contract, synthetic fixtures | done (needs Jasmit + Utkarsh approval) |
 | **Gate 1** | All | Tue Nov 24 | All 4 methods run on 1 station -> metrics CSV | done (runs; team sign-off pending) |
 | S8 Sweeps on validation week | Jasmit + Utkarsh | Dec 1 | Operating points chosen | done, frozen (v3 final round, rule F12, configs/tuned.yaml, RESEARCH_LOG E12) |
-| S8 Test runs (all stations x 5 seeds) | Om | Dec 1 | Parallelised; one command reproduces | doing (declared E13, 2026-12-05) |
+| S8 Test runs (all stations x 5 seeds) | Om | Dec 1 | Parallelised; one command reproduces | done (E13, 2026-12-05; CIs + Wilcoxon pending) |
 | Trade-off curves + matched-recall table | Utkarsh | Dec 1 | Recall vs false alerts per station-day | todo |
-| **Gate 2** | All | Tue Dec 1 | Headline table checked vs 5 success criteria | todo |
+| **Gate 2** | All | Tue Dec 1 | Headline table checked vs 5 success criteria | done late (E13: G1, G2, G4, G5 met; G3 not met) |
 | Ablations, memory 1x/2x/4x, throughput | Jasmit | Dec 4 | Robust update, 288 vs 2016, clock 1 vs 32 | done on validation (E9 memory/throughput, E11 ablations); test-week versions with the test run |
 | Demo plot + README | Om | Dec 4 | One station, alerts from 4 methods | todo |
 | **Code freeze** | All | Fri Dec 4 | No method changes after this | todo |

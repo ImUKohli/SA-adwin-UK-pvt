@@ -402,6 +402,45 @@ Reading E12:
 - If a newer dataset is added later, it is reported as a separate replication next to this result,
   never in place of it.
 
+| E13 | 12-05 | One-time test run (declared above) | Tables below | Main hypothesis holds on unseen weeks; HW + threshold overfit most; no CIs yet | **test result, frozen settings** |
+
+**E13 detail.** Commit 5c1874b, `python scripts/run_experiment.py --split test --settings
+configs/tuned.yaml`, 10:45-10:50 on 2026-12-05. Weeks 4-6, seeds 201-205, 30 sensors, 2,700
+incidents, about 3,150 station-days. Run once; nothing changed afterwards.
+
+At the frozen matched-recall points (validation target 0.522):
+
+| Method | Recall | Balanced | Precision | FA (val -> test) | Delay med | Sudden-drop delay med / p90 | Peak recall |
+|---|---|---|---|---|---|---|---|
+| Vanilla ADWIN | 0.532 | 0.525 | 0.315 | 0.931 -> 0.993 | 20 | 15 / 30 | 0.484 |
+| SA-ADWIN | 0.564 | 0.564 | 0.640 | 0.185 -> 0.272 | 25 | 20 / 30 | 0.447 |
+| SA-ADWIN fast (hybrid) | 0.539 | 0.533 | 0.844 | 0.087 -> **0.128** | 0 | 0 / 0 | 0.414 |
+| HW + threshold | **0.601** | **0.586** | 0.800 | 0.084 -> 0.174 | 0 | 0 / 0 | 0.434 |
+| Z-score | 0.554 | 0.509 | 0.746 | 0.145 -> 0.161 | 0 | 0 / 0 | 0.415 |
+
+At the frozen 0.5-budget points: HW + threshold 0.777 recall at 0.734 FA, Z-score 0.723 at 0.606,
+hybrid 0.706 at 0.578, SA-ADWIN 0.679 at 0.517, Vanilla 0.078 at 0.460. Every method except Vanilla
+exceeded the 0.5 budget on test weeks.
+
+Against the goals (test):
+- **G1 met:** SA-ADWIN 0.272 vs Vanilla 0.993 false alerts per station-day, 73% fewer.
+- **G2 met:** SA-ADWIN recall 0.564 vs 0.532 (+3.2 points).
+- **G3 not met:** sudden-drop delay 20 vs 15 min (+33%, limit 20%). The hybrid meets it (0 min).
+- G4 and G5 were measured on validation (E9); they do not depend on the weeks scored.
+
+Reading E13:
+- **The main hypothesis holds on unseen weeks:** removing the expected pattern before ADWIN cuts
+  false alerts by 73% at higher recall and doubles precision (0.640 vs 0.315).
+- **Every tuned method raised more false alerts on test than on validation.** HW + threshold most
+  (x2.1), SA-ADWIN and the hybrid x1.5, Z-score x1.1, Vanilla x1.07: the cost of three development
+  rounds on one week, largest for the most-tuned method.
+- **Among the simpler methods the order changed:** the hybrid has the fewest false alerts (0.128),
+  then Z-score (0.161) and HW + threshold (0.174); HW + threshold keeps the best recall. These gaps
+  are small; without confidence intervals they are not established.
+- **Rush hour:** Vanilla keeps the highest peak recall (0.484) at 3.7x SA-ADWIN's false alerts.
+- **Gradual incidents:** SA-ADWIN catches the most growing queues (0.548); Z-score the fewest (0.280).
+- Still to do: confidence intervals and the per-sensor Wilcoxon test (section 5).
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
@@ -465,7 +504,7 @@ conclusion, status. Failed and negative runs get a row too.
 | Data and incident injection | 2, 3 | ready to draft; sensor rule open |
 | Methods | 4 | ready to draft; tuned settings pending |
 | Experimental setup | 5 | operating-point rule pending |
-| Results: trade-off curves, matched-recall table, per-shape | 6 | validation done (E7, E10); waits for the test run |
+| Results: trade-off curves, matched-recall table, per-shape | 6 | test done (E13); confidence intervals and Wilcoxon pending |
 | Ablations: robust on/off, m 288/2016, clock 1/32, additive vs multiplicative HW | 6 | done on validation (E11); multiplicative HW not built |
 | Memory and throughput (G4, G5) | 6 | validation done (E9) |
 | Discussion, limitations | 7, 8 | ready to draft |
