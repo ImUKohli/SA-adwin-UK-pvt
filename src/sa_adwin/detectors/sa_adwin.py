@@ -13,12 +13,27 @@ class SAADWIN:
     name = "sa_adwin"
 
     def __init__(
-        self, cal: pd.DataFrame, delta: float = 0.002, adwin: dict | None = None, **hw
+        self,
+        cal: pd.DataFrame,
+        delta: float = 0.002,
+        adwin: dict | None = None,
+        bounds: tuple[float, float] | None = None,
+        **hw,
     ) -> None:
+        """bounds (v5, F18): fixed ADWIN scaling bounds in residual spreads, e.g. (-6, 2),
+        instead of week 2's min and max, so a slowdown uses most of [0, 1]. Off by default.
+        """
         adwin = dict(adwin or {})
         quantile = adwin.pop("quantile", 0.0)  # same scaling rule as Vanilla ADWIN (F13)
         self.residual = SeasonalResidual(cal, **hw)
-        self.core = ScaledADWIN(Scaler01(*self.residual.input_bounds(quantile)), delta, **adwin)
+        if bounds is None:
+            lo, hi = self.residual.input_bounds(quantile)
+        else:  # normalise() gives spreads with sd_by_hour, raw residuals otherwise
+            unit = 1.0 if self.residual.sd_hour is not None else self.residual.sd
+            lo, hi = bounds[0] * unit, bounds[1] * unit
+            if not lo < 0 < hi:
+                raise ValueError(f"bounds must straddle 0, got {bounds}")
+        self.core = ScaledADWIN(Scaler01(lo, hi), delta, **adwin)
 
     def update(self, record: Record) -> Signal | None:
         x = self.residual.normalise(self.residual.update(record), self.residual.key(record.ts))

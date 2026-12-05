@@ -253,3 +253,23 @@ def test_clip_cap_limits_learning_in_a_wide_hour(parts):
         r.update(Record("S", ts, before - 1000.0, False))  # far below expected
     # both learned from a clipped value, the capped one from a smaller clip
     assert before - free.hw.forecast(slot) > before - capped.hw.forecast(slot) > 0
+
+
+def test_fixed_bounds_make_sa_adwin_alert_sooner_on_a_sudden_drop(parts):
+    # v5 (F18): bounds in spreads give a slowdown more of [0, 1] than week 2's min-max
+    from sa_adwin.detectors.sa_adwin import SAADWIN
+
+    cal = parts["calibration"]
+    kw = {"sd_by_hour": True, "adwin": {"min_window_length": 1, "grace_period": 1}}
+    t0 = pd.Timestamp("2017-03-14 12:00")
+    drop = _with_drop(parts["validation"], t0, 60, factor=0.6)
+
+    def first_slowdown(**extra):
+        sig = run_stream(replay(drop), lambda _: SAADWIN(cal, 0.002, **kw, **extra), "sa")
+        hits = [s.ts for s in sig if s.direction == -1 and s.ts >= t0]
+        return hits[0] if hits else pd.Timestamp.max
+
+    assert first_slowdown(bounds=(-6.0, 2.0)) < first_slowdown()
+    assert SAADWIN(cal, **kw).core is not None  # default unchanged path still builds
+    with pytest.raises(ValueError):
+        SAADWIN(cal, bounds=(1.0, 2.0), **kw)

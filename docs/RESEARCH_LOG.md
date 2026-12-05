@@ -774,6 +774,16 @@ The plain `stats` command still reproduces E18's output exactly. Same matched po
 - Expected, stated now: G3 (delay) still fails; v4 does not target it.
 - Reported whatever it shows, next to E13, E16 and E18. No changes after the test runs.
 
+**E19 amendment (F18), committed 2026-12-05 before the v5 arm was tuned and before any Study 3
+test week was opened** (the v3 arm was tuning at the time; its data prepared: 4,021/4,021 sensors
+pass QC, 30 used).
+- Third arm `configs/study3_v5.yaml` = v4 + fixed SA-ADWIN scaling bounds [-6, 2] spreads. Same
+  data, seeds, grids, rule F12, one tuning round, one test run, same statistics.
+- **Question:** does v5 cut SA-ADWIN's sudden-drop delay (G3: within 20% of Vanilla) without
+  more false alerts at matched recall? v5 vs v4 differs only in the bounds; v3 is also shown.
+- Same no-overfitting rules: bounds fixed now, nothing tuned beyond the shared grids, test weeks
+  run once per arm after all three tuned settings are committed.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
