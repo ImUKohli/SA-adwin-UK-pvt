@@ -441,6 +441,13 @@ Reading E13:
 - **Gradual incidents:** SA-ADWIN catches the most growing queues (0.548); Z-score the fewest (0.280).
 - Still to do: confidence intervals and the per-sensor Wilcoxon test (section 5).
 
+**E14 declaration (statistics), committed before running.** On the E13 test output, at the frozen
+matched-recall points. Unit: sensor (30), counts summed over the 5 seeds first. Paired Wilcoxon
+signed-rank over sensors on per-sensor recall and false alerts per day; 95% intervals by resampling
+sensors (10,000 resamples, seed 0). Primary (the hypothesis): SA-ADWIN vs Vanilla ADWIN, alpha 0.05.
+Secondary, Holm-corrected: SA-ADWIN vs HW + threshold, vs Z-score; hybrid vs Vanilla, vs SA-ADWIN;
+HW + threshold vs Z-score. Code: `python -m sa_adwin.eval.stats`.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
