@@ -532,6 +532,26 @@ Plan, fixed now: `configs/study2.yaml`; QC as Study 1; 30 sensors by seeded rand
 run; E14 statistics; results reported per sensor type (congested vs quiet) as well as overall.
 Every result is reported whatever it shows, next to Study 1.
 
+| E15 | 12-05 | Study 2 data: is it sound, and how does it differ from Study 1? | File verified (size and SHA-256 match Mendeley); table below | Usable. Study 1's sensors were unusually congested; Study 2's random sample is close to the network mix | preliminary (no detector run yet) |
+
+**E15 detail.** `python scripts/prepare_data.py --config configs/study2.yaml` (40 s): 4,021/4,021
+sensors pass QC with **no missing value at all**, so PeMS-estimated readings are included and cannot be
+separated. Readings inside a >= 30-min run of one identical value (a sign of estimation): median
+0.2% per sensor, worst sensor 16.2% (Study 1: 0.0%, worst 8.5%). Congestion, Study 1 definition
+(section 2, weekday calibration data):
+
+| | Congested (dip > 15%) | Median dip |
+|---|---|---|
+| Study 1, lowest 30 IDs | 21 / 30 (70%) | 0.37 |
+| Study 2, random 30 (seed 2022) | 11 / 30 (37%) | 0.13 |
+| All 4,021 D4 sensors, 2022 | 957 (24%) | 0.10 |
+
+Study 1's selection over-represented congested sensors, where SA-ADWIN's idea should matter most.
+Study 2 follows its declared random sample; results are also reported for the 11 congested and 19
+quiet sensors separately (list in `data/processed_study2/sensor_types.csv`, by this definition; a
+first check with a pooled-peak definition gave 2 congested and is not used). Incidents: 180 per
+validation seed and 720 per test seed, exactly 50% abrupt and 50% in rush hour.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
