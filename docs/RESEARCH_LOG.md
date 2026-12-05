@@ -552,6 +552,19 @@ quiet sensors separately (list in `data/processed_study2/sensor_types.csv`, by t
 first check with a pooled-peak definition gave 2 congested and is not used). Incidents: 180 per
 validation seed and 720 per test seed, exactly 50% abrupt and 50% in rush hour.
 
+Two Study 2 tuning starts on 2026-12-05 produced no output: the first used a Python without pandas
+and failed on import; the second was stopped by the owner before any result was written. The one
+declared tuning round is therefore still unused.
+
+**E16 declaration (transfer test, F16), committed 2026-12-05 before running.**
+- Command: `python scripts/run_experiment.py --config configs/study2_transfer.yaml --split test
+  --settings configs/tuned.yaml`, then `python -m sa_adwin.eval.stats --config
+  configs/study2_transfer.yaml --settings configs/tuned.yaml`.
+- Study 1's frozen v3 settings and operating points (target recall 0.522), unchanged. Study 2 test
+  weeks 5-8, seeds 401-405, 30 sensors, 3,600 incidents. One run, reported whatever it shows.
+- Read next to E13 (Study 1 test), also for the 11 congested and 19 quiet sensors.
+- Not a Study 2 result: Study 2 is still tuned once on week 4 by rule F12, as declared in F15.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
