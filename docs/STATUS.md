@@ -26,6 +26,6 @@ State: todo / doing / done. Update your row in the same PR as the change.
 | **Code freeze** | All | Fri Dec 4 | No method changes after this | todo |
 | S9 Report + slides | All | Dec 7 | Every number traces to a results file | todo |
 | Submit | All | Tue Dec 8 | Wed Dec 9 is buffer | todo |
-| **Study 2** (Mendeley PeMS D4 2022, F15) | Om | Dec 8 | Same pipeline, declared fixes, one tuning round, one test run | doing (data ready, E15; transfer test done, E16: main result holds; congested/quiet split pending; tuning next) |
+| **Study 2** (Mendeley PeMS D4 2022, F15) | Om | Dec 8 | Same pipeline, declared fixes, one tuning round, one test run | doing (data ready, E15; transfer test done, E16: main result holds; congested/quiet split pending; tuned once, E17, configs/tuned_study2.yaml frozen; test run next) |
 
 If Gate 1 slips, cut ablations, not the evaluation.

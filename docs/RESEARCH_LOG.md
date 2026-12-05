@@ -620,6 +620,45 @@ Reading E16:
   (F15) is the fair test of each method on 2022 data.
 - **Not yet done:** the declared split into the 11 congested and 19 quiet sensors.
 
+| E17 | 12-05 | Study 2's one tuning round (F15) | Tables below; `configs/tuned_study2.yaml` | SA-ADWIN 87% fewer false alerts than Vanilla at equal recall on week 4; HW + threshold best; G3 still fails | preliminary (validation) |
+
+**E17 detail.** Commit 4b622c2, `python scripts/run_experiment.py --config configs/study2.yaml
+--tune` (25 min), then `--settings configs/tuned_study2.yaml` for the points. Validation week 4,
+seeds 301-305, 30 sensors, 900 incidents. v3 grids and rule F12 unchanged; one round, no method
+changes. Settings frozen in `configs/tuned_study2.yaml` from here.
+
+| Method | pAUC (Study 1 E12 -> Study 2) | Study 2 setting |
+|---|---|---|
+| Z-score | 0.650 -> 0.604 | window 36 (grid edge), min_sd 1.0 (grid edge), mean |
+| HW + threshold | 0.685 -> **0.680** | m 2016, alpha 0.3, k 4 (grid edge), one spread per hour |
+| Vanilla ADWIN | 0.166 -> 0.143 | max_buckets 5 (grid edge) |
+| SA-ADWIN | 0.582 -> 0.607 | m 2016 (Study 1: 288), alpha 0.3, k 2 (grid edge), weekday/weekend spreads per hour |
+| SA-ADWIN fast (hybrid) | 0.627 -> 0.609 | SA-ADWIN setting + instant alert below -14 spreads (grid edge) |
+
+At the matched-recall points (target 0.521):
+
+| Method | Recall | Precision | FA | Sudden-drop delay median / p90 | Peak recall |
+|---|---|---|---|---|---|
+| Vanilla ADWIN | 0.521 | 0.294 | 1.073 | 15 / 30 | 0.478 |
+| SA-ADWIN | 0.527 | 0.769 | 0.135 | 20 / 25.5 | 0.393 |
+| SA-ADWIN fast | 0.529 | 0.811 | 0.158 | 0 / 25 | 0.396 |
+| HW + threshold | **0.569** | **0.852** | **0.120** | 0 / 0 | **0.491** |
+| Z-score | 0.531 | 0.690 | 0.205 | 0 / 0 | 0.409 |
+
+At the 0.5 false-alert budget: HW + threshold 0.782 recall at 0.470 FA, hybrid 0.701 at 0.308,
+SA-ADWIN 0.673 at 0.254, Z-score 0.669 at 0.455, Vanilla 0.130 at 0.490.
+
+Reading E17:
+- **SA-ADWIN vs Vanilla ADWIN:** 87% fewer false alerts (0.135 vs 1.073) at equal recall. G1, G2
+  met on validation. **G3 fails as in Study 1:** sudden-drop delay 20 vs 15 min.
+- **SA-ADWIN now has fewer false alerts than Z-score** (0.135 vs 0.205) at the same recall; in
+  Study 1's validation (E12) it had more (0.185 vs 0.145).
+- **HW + threshold is best again** on recall, precision and false alerts.
+- **Rush hour:** HW + threshold and Vanilla have the highest peak recall; SA-ADWIN and the hybrid
+  the lowest.
+- **Five settings at grid edges.** With one round by declaration (F15), this is a stated limitation.
+- Only the one test run (weeks 5-8) can confirm any of this.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
