@@ -116,11 +116,45 @@ def compare(counts: pd.DataFrame, draws: np.ndarray, pairs: list[tuple[str, str]
     return pd.DataFrame(rows)
 
 
+def analyse(
+    counts: pd.DataFrame, pairs: list[tuple[str, str]] | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Intervals per method and the declared comparisons, Holm over the secondary ones."""
+    draws = bootstrap(counts)
+    table = summarise(counts, draws)
+    pairs = [p for p in (pairs or PRIMARY + SECONDARY) if set(p) <= set(counts["method"])]
+    tests = compare(counts, draws, pairs)
+    is_primary = tests[["a", "b"]].apply(tuple, axis=1).isin(PRIMARY)
+    tests["p_holm"] = tests["p"]
+    tests.loc[~is_primary, "p_holm"] = holm(list(tests.loc[~is_primary, "p"]))
+    tests["role"] = np.where(is_primary, "primary", "secondary")
+    return table, tests
+
+
+def by_group(
+    counts: pd.DataFrame, groups: pd.Series, pairs: list[tuple[str, str]] | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """analyse() within each sensor group (e.g. congested vs quiet); groups maps station -> label.
+
+    Each group is resampled and corrected on its own; sensors without a label are left out.
+    """
+    tables, tests = [], []
+    labelled = counts.assign(group=counts["station"].map(groups)).dropna(subset=["group"])
+    for label, part in labelled.groupby("group"):
+        t, s = analyse(part.drop(columns="group"), pairs)
+        n = part["station"].nunique()
+        tables.append(t.assign(group=label, sensors_in_group=n))
+        tests.append(s.assign(group=label))
+    return pd.concat(tables, ignore_index=True), pd.concat(tests, ignore_index=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", default="configs/base.yaml")
     ap.add_argument("--split", default="test", choices=["validation", "test"])
     ap.add_argument("--settings", default="configs/tuned.yaml")
+    ap.add_argument("--groups", default=None, help="CSV with a station column, e.g. sensor_types")
+    ap.add_argument("--group-col", default="congested", help="column in --groups to split by")
     args = ap.parse_args()
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     tuned = yaml.safe_load(Path(args.settings).read_text(encoding="utf-8"))
@@ -128,18 +162,20 @@ def main() -> None:
     per_station = pd.read_csv(run_dir / "per_station.csv", dtype={"station": str})
     points = {m: p["matched_recall"] for m, p in tuned["points"].items()}
     counts = per_sensor(per_station, points)
-    draws = bootstrap(counts)
-
-    table = summarise(counts, draws)
-    tests = compare(counts, draws, PRIMARY + SECONDARY)
-    is_primary = tests[["a", "b"]].apply(tuple, axis=1).isin(PRIMARY)
-    tests["p_holm"] = tests["p"]
-    tests.loc[~is_primary, "p_holm"] = holm(list(tests.loc[~is_primary, "p"]))
-    tests["role"] = np.where(is_primary, "primary", "secondary")
-    table.to_csv(run_dir / "stats_methods.csv", index=False)
-    tests.to_csv(run_dir / "stats_tests.csv", index=False)
     pd.set_option("display.width", 200)
-    print(f"{args.split}: {counts['station'].nunique()} sensors, seeds summed per sensor")
+
+    if args.groups:
+        g = pd.read_csv(args.groups, dtype={"station": str}).set_index("station")[args.group_col]
+        table, tests = by_group(counts, g)
+        stem = f"stats_by_{args.group_col}"
+        table.to_csv(run_dir / f"{stem}_methods.csv", index=False)
+        tests.to_csv(run_dir / f"{stem}_tests.csv", index=False)
+        print(f"{args.split}: split by {args.group_col}, seeds summed per sensor")
+    else:
+        table, tests = analyse(counts)
+        table.to_csv(run_dir / "stats_methods.csv", index=False)
+        tests.to_csv(run_dir / "stats_tests.csv", index=False)
+        print(f"{args.split}: {counts['station'].nunique()} sensors, seeds summed per sensor")
     print(table.round(3).to_string(index=False))
     print(tests.round(4).to_string(index=False))
     print("saved", run_dir)

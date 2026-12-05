@@ -618,7 +618,7 @@ Reading E16:
 - **HW + threshold keeps the highest recall**; it is significantly above Z-score on recall.
 - These are Study 1's operating points, not points chosen for this data. Study 2's own tuning
   (F15) is the fair test of each method on 2022 data.
-- **Not yet done:** the declared split into the 11 congested and 19 quiet sensors.
+- Split into the 11 congested and 19 quiet sensors: see "E16 and E18 by sensor type" after E18.
 
 | E17 | 12-05 | Study 2's one tuning round (F15) | Tables below; `configs/tuned_study2.yaml` | SA-ADWIN 87% fewer false alerts than Vanilla at equal recall on week 4; HW + threshold best; G3 still fails | preliminary (validation) |
 
@@ -728,8 +728,34 @@ Reading E18, next to E13 (Study 1 test) and E16 (transfer):
 - **HW + threshold has the fewest false alerts and the highest recall** at the matched points, but
   exceeded the 0.5 budget at its budget point.
 - **Rush hour:** Vanilla ADWIN keeps the highest peak recall (0.515), as in E13.
-- **Not yet done:** the declared split into the 11 congested and 19 quiet sensors (blocked by tool
-  permissions on 2026-12-05).
+
+**E16 and E18 by sensor type** (declared in both). `python -m sa_adwin.eval.stats --config
+configs/<study2_transfer|study2>.yaml --settings configs/<tuned|tuned_study2>.yaml --groups
+data/processed_study2/sensor_types.csv`; each group resampled and Holm-corrected on its own.
+The plain `stats` command still reproduces E18's output exactly. Same matched points as above.
+
+| Sensors | Method | E16 recall / FA | E18 recall / FA |
+|---|---|---|---|
+| Congested (11) | Vanilla ADWIN | 0.424 / 1.342 | 0.414 / 1.298 |
+| | SA-ADWIN | 0.417 / 0.269 | 0.374 / **0.190** |
+| | Hybrid | 0.330 / 0.224 | 0.355 / 0.271 |
+| | HW + threshold | 0.437 / 0.354 | 0.368 / 0.223 |
+| | Z-score | 0.391 / 0.225 | 0.396 / 0.282 |
+| Quiet (19) | Vanilla ADWIN | 0.652 / 0.874 | 0.638 / 0.861 |
+| | SA-ADWIN | 0.710 / 0.274 | 0.640 / 0.304 |
+| | Hybrid | 0.654 / 0.132 | 0.666 / 0.345 |
+| | HW + threshold | 0.735 / 0.192 | 0.709 / 0.162 |
+| | Z-score | 0.630 / 0.138 | 0.672 / **0.152** |
+
+- **SA-ADWIN vs Vanilla holds in both groups and both runs:** fewer false alerts on every sensor
+  (congested 11/11, quiet 19/19; p <= 0.001), recall not significantly different except E16
+  quiet, where SA-ADWIN is higher (+5.8 points, p = 0.043).
+- **On congested sensors SA-ADWIN has the fewest false alerts of all methods in E18** (0.190) and
+  is close to the fewest in E16 (0.269). On quiet sensors the simple baselines have fewer. None
+  of these false-alert differences with the baselines is significant (11 and 19 sensors; Holm
+  p = 1.000).
+- **Every method detects far fewer incidents on congested sensors** (recall 0.33-0.44 vs
+  0.63-0.74): incidents on top of recurring congestion are the hard case for all of them.
 
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.

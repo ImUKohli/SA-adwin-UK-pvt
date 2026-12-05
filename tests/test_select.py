@@ -95,3 +95,16 @@ def test_stats_intervals_tests_and_holm():
                         "incidents": [5, 9], "detected": [1, 9], "alerts": [1, 1],
                         "false_alerts": [0, 0], "days": [7.0, 7.0]})  # fmt: skip
     assert per_sensor(per, {"m": 1.0})["detected"].tolist() == [1]
+
+
+def test_stats_by_group_splits_sensors():
+    from sa_adwin.eval.stats import by_group
+
+    counts = _counts()
+    stations = sorted(counts["station"].unique())
+    groups = pd.Series({s: i < 10 for i, s in enumerate(stations)})  # 10 vs 20 sensors
+    table, tests = by_group(counts, groups, [("good", "bad")])
+    sizes = table.groupby("group")["sensors_in_group"].first()
+    assert sizes.to_dict() == {False: 20, True: 10}
+    assert set(tests["group"]) == {False, True}
+    assert set(table["method"]) == set(counts["method"])
