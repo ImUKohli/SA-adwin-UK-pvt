@@ -565,6 +565,61 @@ declared tuning round is therefore still unused.
 - Read next to E13 (Study 1 test), also for the 11 congested and 19 quiet sensors.
 - Not a Study 2 result: Study 2 is still tuned once on week 4 by rule F12, as declared in F15.
 
+| E16 | 12-05 | Do Study 1's frozen settings transfer to Study 2's test weeks? (F16) | Tables below; `runs/study2_transfer/test/` | Yes for the main hypothesis: SA-ADWIN cuts false alerts 74% vs Vanilla at higher recall, as in E13. SA-ADWIN is no longer worse than the simple baselines | **transfer result, frozen Study 1 settings** |
+
+**E16 detail.** Commit 559de49, the two commands in the declaration, run once on 2026-12-05. Study 2
+weeks 5-8, seeds 401-405, 30 sensors, 3,600 incidents (50% abrupt, 50% rush hour). Nothing changed
+afterwards. Intervals: bootstrap over sensors, seeds summed per sensor (E14).
+
+At Study 1's frozen matched-recall points (Study 1 target 0.522), next to E13:
+
+| Method | Recall (E13 -> E16) | Precision | FA (E13 -> E16) [95% CI] | Sudden-drop delay med / p90 | Peak recall |
+|---|---|---|---|---|---|
+| Vanilla ADWIN | 0.532 -> 0.568 | 0.318 | 0.993 -> 1.046 [0.904, 1.195] | 15 / 35 | 0.522 |
+| SA-ADWIN | 0.564 -> 0.603 | 0.655 | 0.272 -> 0.272 [0.182, 0.371] | 20 / 30 | **0.543** |
+| SA-ADWIN fast (hybrid) | 0.539 -> 0.535 | 0.809 | 0.128 -> **0.166** [0.097, 0.261] | 0 / 0 | 0.456 |
+| HW + threshold | 0.601 -> **0.626** | 0.752 | 0.174 -> 0.251 [0.125, 0.419] | 0 / 0 | 0.502 |
+| Z-score | 0.554 -> 0.542 | 0.733 | 0.161 -> 0.170 [0.107, 0.238] | 0 / 0 | 0.449 |
+
+Recall on the gradual shapes (queue / ramp): SA-ADWIN 0.568 / 0.607, Vanilla 0.517 / 0.579,
+HW + threshold 0.468 / 0.592, hybrid 0.468 / 0.547, Z-score 0.300 / 0.329.
+
+At Study 1's frozen 0.5-budget points: HW + threshold 0.832 recall at 0.869 FA, hybrid 0.754 at
+0.541, Z-score 0.740 at 0.656, SA-ADWIN 0.730 at 0.475, Vanilla 0.094 at 0.417. Only SA-ADWIN and
+Vanilla stayed within the budget.
+
+Paired tests over sensors (Holm-corrected for the secondary comparisons):
+
+| Comparison | Recall diff [95% CI], p | FA diff [95% CI], p | Sensors where first is better (FA) |
+|---|---|---|---|
+| SA-ADWIN vs Vanilla (primary) | +0.034 [-0.002, 0.072], 0.110 | **-0.774 [-0.907, -0.647], < 0.001** | 30 / 30 |
+| SA-ADWIN vs HW + threshold | -0.023 [-0.071, 0.023], 1.000 | +0.021 [-0.151, 0.171], 1.000 | 13 / 30 |
+| SA-ADWIN vs Z-score | +0.060 [0.018, 0.103], 0.099 | +0.103 [-0.024, 0.235], 0.768 | 11 / 30 |
+| Hybrid vs SA-ADWIN | -0.068 [-0.112, -0.020], 0.099 | **-0.107 [-0.206, 0.002], 0.037** | 22 / 30 |
+| HW + threshold vs Z-score | **+0.083 [0.043, 0.122], 0.005** | +0.081 [-0.040, 0.240], 1.000 | 12 / 30 |
+
+Against the goals (transfer):
+- **G1 met:** SA-ADWIN 0.272 vs Vanilla 1.046 false alerts per station-day, 74% fewer, fewer on
+  all 30 sensors.
+- **G2 met:** SA-ADWIN recall 0.603 vs 0.568 (+3.4 points, not significant).
+- **G3 not met:** sudden-drop delay 20 vs 15 min (+33%), as in E13. The hybrid alerts at once.
+
+Reading E16:
+- **The main hypothesis transfers.** On newer data (2022), another district and a random sensor
+  sample, with no retuning, removing the expected pattern before ADWIN still cuts false alerts by
+  about three quarters at higher recall. SA-ADWIN's false-alert rate is the same as in E13 (0.272).
+- **SA-ADWIN is no longer significantly worse than the simple baselines on false alerts** (E14:
+  Holm p = 0.018 vs both; here p = 1.000 and 0.768). Possible reasons, not tested: half the
+  incidents are gradual (Z-score detects 30-33% of queue and ramp incidents, SA-ADWIN 57-61%), and
+  HW + threshold's false alerts rose 44% on the new data.
+- **SA-ADWIN has the highest rush-hour recall** (0.543); in E13 Vanilla did.
+- **The hybrid has the fewest false alerts again**, significantly fewer than SA-ADWIN, but loses
+  6.8 recall points.
+- **HW + threshold keeps the highest recall**; it is significantly above Z-score on recall.
+- These are Study 1's operating points, not points chosen for this data. Study 2's own tuning
+  (F15) is the fair test of each method on 2022 data.
+- **Not yet done:** the declared split into the 11 congested and 19 quiet sensors.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
