@@ -394,6 +394,14 @@ Reading E12:
 - **Three rounds of development on one validation week.** Only the test weeks can show which gains
   are real.
 
+**E13 declaration (test run), committed 2026-12-05 before running.**
+- One run on the test weeks 4-6, seeds 201-205, 30 sensors, with the frozen `configs/tuned.yaml` (v3)
+  and its operating points. Clean week 3 is replayed, unscored, before scoring (warm-up).
+- The result is reported whatever it shows. No method, setting or operating point changes after it.
+- Team sign-off was not obtained before this run (owner's decision, 2026-12-05; submission Dec 8).
+- If a newer dataset is added later, it is reported as a separate replication next to this result,
+  never in place of it.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
