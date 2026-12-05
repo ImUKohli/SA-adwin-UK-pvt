@@ -448,6 +448,46 @@ sensors (10,000 resamples, seed 0). Primary (the hypothesis): SA-ADWIN vs Vanill
 Secondary, Holm-corrected: SA-ADWIN vs HW + threshold, vs Z-score; hybrid vs Vanilla, vs SA-ADWIN;
 HW + threshold vs Z-score. Code: `python -m sa_adwin.eval.stats`.
 
+| E14 | 12-05 | Which test differences are real? | Tables below | Hypothesis confirmed: false-alert cut significant on all 30 sensors, recall no worse (non-inferior at 5 points). SA-ADWIN significantly worse than Z-score and HW + threshold on false alerts | **test result** |
+
+**E14 detail.** Commit ebf9a16, `python -m sa_adwin.eval.stats --split test`. 30 sensors, seeds
+summed per sensor, 95% intervals from 10,000 sensor resamples.
+
+| Method | Recall [95% CI] | False alerts per sensor-day [95% CI] | Precision |
+|---|---|---|---|
+| Vanilla ADWIN | 0.532 [0.481, 0.587] | 0.993 [0.891, 1.098] | 0.315 |
+| SA-ADWIN | 0.564 [0.506, 0.625] | 0.272 [0.213, 0.341] | 0.640 |
+| SA-ADWIN fast | 0.539 [0.478, 0.600] | 0.128 [0.063, 0.223] | 0.844 |
+| HW + threshold | 0.601 [0.543, 0.661] | 0.174 [0.080, 0.322] | 0.800 |
+| Z-score | 0.554 [0.516, 0.592] | 0.161 [0.097, 0.248] | 0.746 |
+
+| Comparison | Metric | Difference [95% CI] | Sensors favouring first | p (Holm) |
+|---|---|---|---|---|
+| **SA-ADWIN vs Vanilla (primary)** | False alerts | **-0.721 [-0.835, -0.607]** | **30 / 30** | **< 0.0001** |
+| **SA-ADWIN vs Vanilla (primary)** | Recall | +0.032 [-0.010, +0.072] | 17 / 30 | 0.107 |
+| SA-ADWIN vs HW + threshold | False alerts | +0.098 [-0.032, +0.206] | 8 / 30 | 0.018 |
+| SA-ADWIN vs HW + threshold | Recall | -0.037 [-0.077, +0.001] | 10 / 30 | 0.42 |
+| SA-ADWIN vs Z-score | False alerts | +0.111 [+0.034, +0.196] | 6 / 30 | 0.018 |
+| SA-ADWIN vs Z-score | Recall | +0.010 [-0.028, +0.051] | 13 / 30 | 1.0 |
+| Hybrid vs Vanilla | False alerts | -0.865 [-0.997, -0.719] | 29 / 30 | < 0.0001 |
+| Hybrid vs Vanilla | Recall | +0.006 [-0.034, +0.047] | 17 / 30 | 1.0 |
+| Hybrid vs SA-ADWIN | False alerts | -0.144 [-0.222, -0.062] | 26 / 30 | 0.003 |
+| Hybrid vs SA-ADWIN | Recall | -0.026 [-0.053, +0.004] | 9 / 30 | 0.28 |
+| HW + threshold vs Z-score | False alerts | +0.013 [-0.048, +0.088] | 17 / 30 | 1.0 |
+| HW + threshold vs Z-score | Recall | +0.047 [+0.014, +0.082] | 19 / 30 | 0.086 |
+
+Reading E14:
+- **Hypothesis confirmed on test:** SA-ADWIN has fewer false alerts than Vanilla ADWIN on every one
+  of the 30 sensors. Recall is not significantly different; its interval's lower end (-1.0 point) is
+  well inside G2's 5-point margin, so "without losing incidents" holds.
+- **SA-ADWIN is significantly worse than both simple baselines on false alerts** (Holm p = 0.018
+  each), with no significant recall difference. For SA-ADWIN vs HW + threshold the pooled interval
+  crosses zero while the sensor-level test is significant: HW + threshold has a few sensors with
+  many false alerts but is better on most sensors.
+- **The hybrid improves on SA-ADWIN** (fewer false alerts on 26 of 30 sensors, p = 0.003) at
+  similar recall.
+- HW + threshold vs Z-score: no significant difference after correction.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
@@ -511,7 +551,7 @@ conclusion, status. Failed and negative runs get a row too.
 | Data and incident injection | 2, 3 | ready to draft; sensor rule open |
 | Methods | 4 | ready to draft; tuned settings pending |
 | Experimental setup | 5 | operating-point rule pending |
-| Results: trade-off curves, matched-recall table, per-shape | 6 | test done (E13); confidence intervals and Wilcoxon pending |
+| Results: trade-off curves, matched-recall table, per-shape | 6 | test done (E13) with intervals and tests (E14): paper-ready |
 | Ablations: robust on/off, m 288/2016, clock 1/32, additive vs multiplicative HW | 6 | done on validation (E11); multiplicative HW not built |
 | Memory and throughput (G4, G5) | 6 | validation done (E9) |
 | Discussion, limitations | 7, 8 | ready to draft |
