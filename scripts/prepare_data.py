@@ -23,13 +23,16 @@ def main() -> None:
 
     if d["source"] == "pems_bay":
         wide = ingest.load_pems_bay(d["pems_bay_h5"], start, d["n_weeks"])
+    elif d["source"] == "wide_csv":
+        wide = ingest.load_wide_csv(d["wide_csv"], start, d["n_weeks"])
     else:
         wide = ingest.load_pems_dir(d["pems_dir"], start, d["n_weeks"])
     if d["stations"]:
         wide = wide[[str(s) for s in d["stations"]]]
 
     long, qc = ingest.quality_check(wide, d["min_observed"], d["max_fill_steps"])
-    stations = ingest.choose_stations(qc, d["n_stations"])
+    sel = d.get("selection", {"rule": "most_observed"})
+    stations = ingest.choose_stations(qc, d["n_stations"], sel["rule"], sel.get("seed", 0))
     long = long[long["station"].isin(stations)]
 
     out = Path(d["processed_dir"])

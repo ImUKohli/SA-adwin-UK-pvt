@@ -236,7 +236,8 @@ def main() -> None:
             save = out / "save_points" / fingerprint(cfg, jobs)
             tuned, points = tune(workers, jobs, exp, cfg["tuning"], save)
             points.to_csv(out / "points.csv", index=False)
-            target = out / "tuned.yaml" if args.stations else Path("configs/tuned.yaml")
+            default = Path(cfg["tuning"].get("output", "configs/tuned.yaml"))
+            target = out / "tuned.yaml" if args.stations else default
             target.write_text(yaml.safe_dump(tuned, sort_keys=False), encoding="utf-8")
             print(yaml.safe_dump(tuned, sort_keys=False), "\nsaved", target)
             return

@@ -173,3 +173,23 @@ def test_injection_plot_is_reproducible_and_balanced():
     assert not a.duplicated(["shape", "peak"]).any() and a["peak"].any() and (~a["peak"]).any()
     fig = plot_injections(long, injected, a)
     assert len([ax for ax in fig.axes if ax.lines]) == len(a)
+
+
+def test_wide_csv_loader_keeps_only_the_window(tmp_path):
+    idx = pd.date_range("2022-03-28", "2022-06-05 23:55", freq="5min")
+    df = pd.DataFrame({"400001": 60.0, "400002": 0.0}, index=idx)
+    df.index.name = "Timestamp"
+    df.to_csv(tmp_path / "speed.csv")
+    wide = ingest.load_wide_csv(tmp_path / "speed.csv", "2022-04-04", n_weeks=1, chunksize=1000)
+    assert len(wide) == 2016 and wide.index[0] == pd.Timestamp("2022-04-04")
+    assert (wide["400001"] == 60).all() and wide["400002"].isna().all()  # zeros -> missing
+
+
+def test_random_station_selection_is_seeded_and_uses_kept_only():
+    qc = pd.DataFrame({"station": [f"S{i}" for i in range(50)], "observed": 1.0, "kept": True})
+    qc.loc[:9, "kept"] = False
+    a = ingest.choose_stations(qc, 10, "random", seed=7)
+    assert a == ingest.choose_stations(qc, 10, "random", seed=7) and len(a) == 10
+    assert not set(a) & {f"S{i}" for i in range(10)}
+    assert a != ingest.choose_stations(qc, 10, "random", seed=8)
+    assert ingest.choose_stations(qc, 3) == ["S10", "S11", "S12"]  # Study 1 rule unchanged

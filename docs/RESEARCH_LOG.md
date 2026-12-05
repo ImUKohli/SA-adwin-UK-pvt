@@ -521,6 +521,17 @@ Reading E14:
   similar recall.
 - HW + threshold vs Z-score: no significant difference after correction.
 
+**Study 2 declaration (F15), committed 2026-12-05 before the new data was loaded.**
+Data: Mendeley "Traffic and Weather Datasets" (DOI 10.17632/2vgbsysz29.1, CC BY 4.0), file
+`traffic_speed_PeMSD4.csv` (2,086,525,571 bytes, SHA-256 ed896b55...), PeMS District 4 speed, 2022,
+5-min, 4,021 sensors. Preview of the first rows: speeds 47-79 mph, no zeros or blanks, which suggests
+PeMS-estimated values are included and cannot be separated (no "% observed" field).
+Plan, fixed now: `configs/study2.yaml`; QC as Study 1; 30 sensors by seeded random sample; 8 weeks
+(calibration 1-3, validation 4, test 5-8); 50/50 abrupt/gradual incidents; seeds 301-305 and
+401-405; one tuning round with the v3 grids and rule F12 into `configs/tuned_study2.yaml`; one test
+run; E14 statistics; results reported per sensor type (congested vs quiet) as well as overall.
+Every result is reported whatever it shows, next to Study 1.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 

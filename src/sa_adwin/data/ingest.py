@@ -98,10 +98,45 @@ def quality_check(
     return long, qc
 
 
-def choose_stations(qc: pd.DataFrame, n: int) -> list[str]:
-    """The n kept stations with the most observed data (ties broken by station id)."""
-    kept = qc[qc["kept"]].sort_values(["observed", "station"], ascending=[False, True])
-    return kept["station"].head(n).tolist()
+def load_wide_csv(
+    path: str | Path, start: str, n_weeks: int, chunksize: int = 20_000
+) -> pd.DataFrame:
+    """Wide speed CSV (Timestamp column, then one column per station), e.g. the Mendeley
+    PeMS District 4 2022 file (Study 2). Read in chunks; only the study window is kept.
+    """
+    idx = period(start, n_weeks)
+    keep = []
+    for chunk in pd.read_csv(path, chunksize=chunksize, index_col=0, parse_dates=[0]):
+        part = chunk.loc[(chunk.index >= idx[0]) & (chunk.index <= idx[-1])]
+        if len(part):
+            keep.append(part.astype("float32"))
+        if chunk.index[-1] > idx[-1]:
+            break
+    if not keep:
+        raise ValueError(f"no rows between {idx[0]} and {idx[-1]} in {path}")
+    wide = pd.concat(keep)
+    wide.columns = wide.columns.astype(str)
+    wide = wide[~wide.index.duplicated()].reindex(idx)
+    return wide.mask(wide <= 0)
+
+
+def choose_stations(
+    qc: pd.DataFrame, n: int, rule: str = "most_observed", seed: int = 0
+) -> list[str]:
+    """n kept stations.
+
+    most_observed (Study 1): most observed data, ties broken by station id.
+    random (Study 2, F15): a seeded random sample of all kept stations, sorted by id.
+    """
+    kept = qc[qc["kept"]]
+    if rule == "most_observed":
+        kept = kept.sort_values(["observed", "station"], ascending=[False, True])
+        return kept["station"].head(n).tolist()
+    if rule == "random":
+        rng = np.random.default_rng(seed)
+        picked = rng.choice(kept["station"].to_numpy(), size=min(n, len(kept)), replace=False)
+        return sorted(str(s) for s in picked)
+    raise ValueError(f"unknown selection rule {rule!r}")
 
 
 def save_processed(long: pd.DataFrame, out_dir: str | Path) -> None:
