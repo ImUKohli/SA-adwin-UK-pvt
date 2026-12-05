@@ -757,6 +757,23 @@ The plain `stats` command still reproduces E18's output exactly. Same matched po
 - **Every method detects far fewer incidents on congested sensors** (recall 0.33-0.44 vs
   0.63-0.74): incidents on top of recurring congestion are the hard case for all of them.
 
+**E19 declaration (Study 3, F17), committed 2026-12-05 before its data was prepared.**
+- Data: same Mendeley file, weeks Jul 11 - Sep 4 2022 (calibration 1-3, validation 4, test 5-8),
+  never used before. Same QC, sensor rule and seed (2022) as Study 2; groups from Study 2's
+  `sensor_types.csv` (if the sample differs, that is reported and the split uses matching sensors).
+  New seeds: validation 501-505, test 601-605. Same injector settings.
+- Two arms, identical except v4's two fixed options on the Holt-Winters methods (F17):
+  `configs/study3.yaml` (v3) and `configs/study3_v4.yaml` (v4). Each: `prepare_data` (shared
+  data), `run_experiment --tune` once, `--settings` for the validation points, one `--split test`,
+  then `stats` and `stats --groups data/processed_study2/sensor_types.csv`.
+- Check: Z-score and Vanilla ADWIN must give identical results in both arms.
+- **Question:** does v4 raise SA-ADWIN's rush-hour recall (and HW + threshold's) without more
+  false alerts? Read at each arm's frozen matched-recall and 0.5-budget points, on test weeks:
+  rush-hour recall, false alerts per station-day, sudden-drop delay; overall and by sensor type.
+  Each arm also gets the E14 statistics. v4 vs v3 is compared descriptively (different runs).
+- Expected, stated now: G3 (delay) still fails; v4 does not target it.
+- Reported whatever it shows, next to E13, E16 and E18. No changes after the test runs.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 

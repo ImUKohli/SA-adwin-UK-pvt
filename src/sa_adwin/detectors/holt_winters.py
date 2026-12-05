@@ -16,6 +16,13 @@ def slot_of(ts: pd.Timestamp, m: int) -> int:
     return ((pd.Timestamp(ts).value - _EPOCH_NS) // _STEP_NS) % m
 
 
+def _spread(x: np.ndarray, how: str) -> float:
+    """Population SD, or 1.4826 x median absolute deviation (equal to the SD for normal data)."""
+    if how == "sd":
+        return float(x.std())  # v3: ndarray.std, population SD
+    return float(1.4826 * np.median(np.abs(x - np.median(x))))
+
+
 class HoltWinters:
     """Additive level + trend + season; O(1) per update, memory fixed at m seasonal terms."""
 
@@ -45,6 +52,10 @@ class SeasonalResidual:
     With sd_by_hour, "sd" is the residual spread for that hour of the day (F13), so a
     rush-hour wobble and a night-time one are judged on their own scale. With sd_by_daytype
     as well, weekend hours get their own spreads (v3, F14): weekends have no rush hour.
+    v4 (F17), both off by default so v3 runs are unchanged: spread="mad" measures each spread
+    as 1.4826 x median absolute deviation, so real incidents in the calibration weeks (most of
+    them in rush hour) do not widen it; clip_cap=True limits the robust clip to k x the overall
+    spread, so Holt-Winters cannot learn a large part of a rush-hour incident.
     """
 
     def __init__(
@@ -58,8 +69,12 @@ class SeasonalResidual:
         robust: bool = True,
         sd_by_hour: bool = False,
         sd_by_daytype: bool = False,
+        spread: str = "sd",
+        clip_cap: bool = False,
     ) -> None:
-        self.m, self.k, self.robust = m, k, robust
+        if spread not in ("sd", "mad"):
+            raise ValueError(f"spread must be 'sd' or 'mad', not {spread!r}")
+        self.m, self.k, self.robust, self.clip_cap = m, k, robust, clip_cap
         self.daytype = sd_by_hour and sd_by_daytype
         self.sd_hour: np.ndarray | None = None
         cal = cal.dropna(subset=["speed"])
@@ -78,10 +93,15 @@ class SeasonalResidual:
                 for y, s, h in zip(speed[~first], slots[~first], keys, strict=True)
             ]
         )
-        self.sd = max(float(res.std()), 1e-6)
+        self.sd = max(_spread(res, spread), 1e-6)
         if sd_by_hour:
             n_keys = 48 if self.daytype else 24
-            by_key = pd.Series(res).groupby(keys).std(ddof=0).reindex(range(n_keys))
+            groups = pd.Series(res).groupby(keys)
+            by_key = (
+                groups.std(ddof=0)  # v3 path, kept exactly
+                if spread == "sd"
+                else groups.agg(lambda x: _spread(x.to_numpy(), "mad"))
+            ).reindex(range(n_keys))
             self.sd_hour = np.maximum(by_key.fillna(self.sd).to_numpy(), 0.1 * self.sd)
         self._week2 = np.array([self.normalise(r, h) for r, h in zip(res, keys, strict=True)])
         self.hw = self._init(speed, slots, alpha, beta, gamma)
@@ -115,7 +135,8 @@ class SeasonalResidual:
     def _step(self, speed: float, slot: int, hour: int) -> float:
         expected = self.hw.forecast(slot)
         res = speed - expected
-        limit = self.k * self.scale_at(hour)
+        scale = self.scale_at(hour)
+        limit = self.k * (min(scale, self.sd) if self.clip_cap else scale)
         learn = expected + min(max(res, -limit), limit) if self.robust else speed
         self.hw.update(learn, slot)
         return res

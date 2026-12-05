@@ -225,3 +225,31 @@ def test_hybrid_alerts_at_once_on_a_huge_drop_and_otherwise_matches_sa_adwin(par
     drop = _with_drop(parts["validation"], "2017-03-14 12:00", 30, factor=0.3)
     sig = run_stream(replay(drop), lambda _: SAADWINFast(cal, 0.002, fast_z=4, **kw), "f")
     assert any(s.ts == pd.Timestamp("2017-03-14 12:00") and s.direction == -1 for s in sig)
+
+
+def test_mad_spread_ignores_a_calibration_incident(parts):
+    # a rush-hour incident in calibration week 2 (where spreads are measured) widens the SD
+    # spread for that hour far more than the MAD one (v4, F17)
+    cal = parts["calibration"]
+    t0 = cal["ts"].min().normalize() + pd.Timedelta(days=8, hours=17)
+    hit = _with_drop(cal, t0, 60, factor=0.3)
+    sd = [SeasonalResidual(c, sd_by_hour=True).sd_hour[17] for c in (cal, hit)]
+    mad = [SeasonalResidual(c, sd_by_hour=True, spread="mad").sd_hour[17] for c in (cal, hit)]
+    assert sd[1] / sd[0] > 2 * (mad[1] / mad[0])
+    with pytest.raises(ValueError):
+        SeasonalResidual(cal, spread="iqr")
+
+
+def test_clip_cap_limits_learning_in_a_wide_hour(parts):
+    cal = parts["calibration"]
+    free = SeasonalResidual(cal, sd_by_hour=True)
+    capped = SeasonalResidual(cal, sd_by_hour=True, clip_cap=True)
+    hour = int(np.argmax(free.sd_hour))
+    assert free.sd_hour[hour] > free.sd  # an hour wider than the overall spread
+    ts = parts["validation"]["ts"].min().normalize() + pd.Timedelta(hours=hour)
+    slot = slot_of(ts, free.m)
+    before = free.hw.forecast(slot)
+    for r in (free, capped):
+        r.update(Record("S", ts, before - 1000.0, False))  # far below expected
+    # both learned from a clipped value, the capped one from a smaller clip
+    assert before - free.hw.forecast(slot) > before - capped.hw.forecast(slot) > 0
