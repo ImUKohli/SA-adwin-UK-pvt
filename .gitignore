@@ -1,7 +1,16 @@
-data/
-runs/
-CLAUDE.local.md
-.claude/settings.local.json
-.claude/worktrees/
+/data/
+/runs/
 .venv/
 __pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Claude Code setup is personal (kept locally, not shared)
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+docs/handoffs/
+
+# Third-party code and data downloads (not ours; never committed)
+XXLTraffic-main/

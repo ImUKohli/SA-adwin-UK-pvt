@@ -1,0 +1,55 @@
+target_recall: 0.5222222222222223
+settings:
+  zscore:
+    window: 12
+    min_sd: 0.5
+  hw_threshold:
+    m: 2016
+    alpha: 0.02
+    beta: 0.0
+    gamma: 0.05
+    k: 3.0
+    robust: true
+  adwin_vanilla: &id001
+    clock: 1
+    min_window_length: 1
+    grace_period: 1
+    max_buckets: 20
+  sa_adwin:
+    m: 288
+    alpha: 0.1
+    beta: 0.0
+    gamma: 0.05
+    k: 3.0
+    robust: true
+    adwin: *id001
+points:
+  zscore:
+    matched_recall: 12.0
+    reaches_target: true
+    fa_budget: 7.0
+  hw_threshold:
+    matched_recall: 4.0
+    reaches_target: true
+    fa_budget: 3.0
+  adwin_vanilla:
+    matched_recall: 0.99
+    reaches_target: true
+    fa_budget: 0.002
+  sa_adwin:
+    matched_recall: 0.99
+    reaches_target: false
+    fa_budget: 0.6
+pauc:
+  zscore:
+    best: 0.6380772486772487
+    median: 0.6093830687830688
+  hw_threshold:
+    best: 0.576731216931217
+    median: 0.5518116402116402
+  adwin_vanilla:
+    best: 0.1662920634920635
+    median: 0.1384111111111111
+  sa_adwin:
+    best: 0.35112592592592595
+    median: 0.3037661375661375

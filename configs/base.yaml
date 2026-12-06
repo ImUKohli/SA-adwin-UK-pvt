@@ -1,0 +1,85 @@
+# Shared experiment config. Splits are fixed after Week 1 (S2).
+data:
+  source: pems_bay            # pems_bay (fallback, Week 1) | pems (Clearinghouse)
+  pems_bay_h5: data/raw/pems-bay.h5
+  pems_dir: data/raw/pems     # d04_text_station_5min_YYYY_MM_DD.txt.gz files
+  pems_meta: null             # d04_text_meta_YYYY_MM_DD.txt
+  processed_dir: data/processed
+  start: "2017-02-27"         # Monday; 6 weeks, no US public holiday inside
+  n_weeks: 6
+  stations: null              # null = choose automatically
+  n_stations: 30
+  min_observed: 0.90
+  max_fill_steps: 3
+
+split:                        # week numbers are 1-based, Monday-start
+  calibration: [1, 2]
+  validation: [3]
+  test: [4, 5, 6]
+
+inject:
+  severities: [0.20, 0.35, 0.50]
+  durations_min: [15, 30, 60]
+  shapes: [step, ramp, queue, stop_and_go, jam]
+  per_station_week: 6         # 30 stations -> 180 per week
+  min_gap_hours: 12           # keeps ADWIN/HW from still reacting to the last one
+  peak_fraction: 0.5
+  recovery_steps: 3
+  seeds_validation: [101, 102, 103, 104, 105]   # seed set A
+  seeds_test: [201, 202, 203, 204, 205] # seed set B
+
+figures:
+  seed: 7                     # which incidents get plotted (reproducible)
+  per_group: 1                # incidents per (shape, peak) -> 10 panels
+  out_dir: runs/figures
+
+experiment:
+  out_dir: runs/experiments
+  cooldown_min: 30            # S6, same for all methods
+  grace_min: 15               # S7, hit = alert in [onset, end + grace)
+  settings:                   # untuned defaults; tuned ones go to configs/tuned.yaml
+    zscore: {window: 12, min_sd: 1.0}
+    hw_threshold: {m: 2016, alpha: 0.001, beta: 0.0, gamma: 0.05, k: 3.0, robust: true}   # F4, F8
+    adwin_vanilla: {clock: 1, min_window_length: 1, grace_period: 1}                      # F1, F9
+    sa_adwin: {m: 2016, alpha: 0.001, beta: 0.0, gamma: 0.05, k: 3.0, robust: true,
+               adwin: {clock: 1, min_window_length: 1, grace_period: 1}}
+    sa_adwin_fast: {}         # built on tuned sa_adwin settings during tuning
+  knobs:                      # one sensitivity knob per method, 16 points each
+    zscore: {threshold: [1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9, 10, 12, 14, 18]}
+    hw_threshold: {threshold: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8]}
+    adwin_vanilla: {delta: [0.0001, 0.002, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]}
+    sa_adwin: {delta: [0.0001, 0.002, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]}
+    sa_adwin_fast: {delta: [0.0001, 0.002, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99]}
+
+tuning:                       # F12, fixed before tuning; validation week only
+  fa_max: 1.0                 # settings ranked by mean best recall over budgets 0..fa_max
+  fa_budget: 0.5              # secondary operating point
+  grid:                       # v3 (F14): 36 settings per method; sa_adwin inherits Vanilla's ADWIN settings
+    zscore: {window: [9, 6, 12, 18, 24, 36], min_sd: [0.5, 0.25, 1.0], center: [mean, median]}
+    hw_threshold: {m: [2016, 288], alpha: [0.3, 0.2, 0.5], k: [3.0, 2.0, 4.0], sd_by_hour: [true], sd_by_daytype: [false, true]}
+    adwin_vanilla: {quantile: [0.0, 0.005, 0.02], min_window_length: [1, 3, 5], max_buckets: [20, 5], grace_period: [1, 5]}
+    sa_adwin: {m: [288, 2016], alpha: [0.3, 0.2, 0.5], k: [3.0, 2.0, 4.0], sd_by_hour: [true], sd_by_daytype: [false, true]}
+    sa_adwin_fast: {fast_z: [4, 5, 6, 8, 10, 14]}   # hybrid variant: tuned SA-ADWIN + immediate alert; reported separately
+
+ablations:                    # E11: one change to a frozen v2 setting; validation only, never selects
+  - {name: sa_base, method: sa_adwin}
+  - {name: sa_flat_spread, method: sa_adwin, change: {sd_by_hour: false}}
+  - {name: sa_no_season, method: sa_adwin, change: {m: 1}}            # level only, no daily pattern
+  - {name: sa_weekly, method: sa_adwin, change: {m: 2016}}
+  - {name: sa_alpha_0.001, method: sa_adwin, change: {alpha: 0.001}}  # slow: seasonal model
+  - {name: sa_alpha_0.02, method: sa_adwin, change: {alpha: 0.02}}
+  - {name: sa_alpha_0.1, method: sa_adwin, change: {alpha: 0.1}}
+  - {name: sa_alpha_0.5, method: sa_adwin, change: {alpha: 0.5}}      # beyond grid: diagnostic only
+  - {name: sa_alpha_0.7, method: sa_adwin, change: {alpha: 0.7}}      # beyond grid: diagnostic only
+  - {name: sa_no_robust, method: sa_adwin, change: {robust: false}}
+  - {name: sa_clock_32, method: sa_adwin, change: {adwin: {clock: 32}}}
+  - {name: sa_clip_0.05, method: sa_adwin, change: {adwin: {quantile: 0.05}}}
+  - {name: hw_base, method: hw_threshold}
+  - {name: hw_flat_spread, method: hw_threshold, change: {sd_by_hour: false}}
+  - {name: hw_no_season, method: hw_threshold, change: {m: 1}}
+  - {name: hw_daily, method: hw_threshold, change: {m: 288}}
+  - {name: hw_alpha_0.001, method: hw_threshold, change: {alpha: 0.001}}
+  - {name: hw_alpha_0.5, method: hw_threshold, change: {alpha: 0.5}}  # beyond grid: diagnostic only
+  - {name: hw_no_robust, method: hw_threshold, change: {robust: false}}
+  - {name: vanilla_base, method: adwin_vanilla}
+  - {name: vanilla_clock_32, method: adwin_vanilla, change: {clock: 32}}

@@ -1,0 +1,79 @@
+target_recall: 0.5833333333333334
+settings:
+  zscore:
+    window: 12
+    min_sd: 1.0
+    center: median
+  hw_threshold:
+    m: 288
+    alpha: 0.5
+    beta: 0.0
+    gamma: 0.05
+    k: 4.0
+    robust: true
+    sd_by_hour: true
+    sd_by_daytype: false
+  adwin_vanilla: &id001
+    clock: 1
+    min_window_length: 1
+    grace_period: 1
+    quantile: 0.0
+    max_buckets: 5
+  sa_adwin:
+    m: 2016
+    alpha: 0.3
+    beta: 0.0
+    gamma: 0.05
+    k: 2.0
+    robust: true
+    adwin: *id001
+    sd_by_hour: true
+    sd_by_daytype: true
+  sa_adwin_fast:
+    m: 2016
+    alpha: 0.3
+    beta: 0.0
+    gamma: 0.05
+    k: 2.0
+    robust: true
+    adwin: *id001
+    sd_by_hour: true
+    sd_by_daytype: true
+    fast_z: 14
+points:
+  zscore:
+    matched_recall: 12.0
+    reaches_target: true
+    fa_budget: 9.0
+  hw_threshold:
+    matched_recall: 8.0
+    reaches_target: true
+    fa_budget: 6.0
+  adwin_vanilla:
+    matched_recall: 0.99
+    reaches_target: true
+    fa_budget: 0.002
+  sa_adwin:
+    matched_recall: 0.7
+    reaches_target: true
+    fa_budget: 0.99
+  sa_adwin_fast:
+    matched_recall: 0.4
+    reaches_target: true
+    fa_budget: 0.99
+pauc:
+  zscore:
+    best: 0.6491291005291004
+    median: 0.5854703703703703
+  hw_threshold:
+    best: 0.6469153439153439
+    median: 0.6263031746031746
+  adwin_vanilla:
+    best: 0.1636698412698413
+    median: 0.09902751322751321
+  sa_adwin:
+    best: 0.6229460317460318
+    median: 0.5346550264550264
+  sa_adwin_fast:
+    best: 0.6004529100529101
+    median: 0.5482227513227513
