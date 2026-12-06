@@ -867,7 +867,7 @@ configs/tuned_study3_v5.yaml`, run twice as in E9. Station 400027, Study 3 valid
 - **G4 met:** memory does not grow with stream length (4x vs 1x 0.96-0.99); the Holt-Winters
   methods hold about 50 KB, mostly the 2,016 weekly seasonal terms.
 - **G5 met:** SA-ADWIN processes about 113,000 records per second on one core, 11x the 10,000
-  target; at 5-minute data that is about 9.8 million sensors' worth of readings per 5 minutes.
+  target; at 5-minute data one core could keep up with about 34 million sensors (113,000 x 300 s).
 - The v5 bounds change no cost: same O(1) Holt-Winters update and amortised O(log W) ADWIN.
   Z-score's first run (174,000) was slower than its second (545,000); the lower is reported.
 
