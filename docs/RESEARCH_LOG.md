@@ -850,6 +850,27 @@ Reading E19:
 - One study, 30 sensors, synthetic incidents; v4 and v5 were designed after seeing Study 2's
   results, so Study 3 is their only unbiased test.
 
+| E20 | 12-06 | Memory and throughput (G4, G5) with the main study's v5 settings | Table below | G4 and G5 met: memory flat from 1x to 4x stream length; SA-ADWIN about 113,000 records per second | done (validation week; test weeks not used) |
+
+**E20 detail.** `python -m sa_adwin.eval.profile --config configs/study3_v5.yaml --settings
+configs/tuned_study3_v5.yaml`, run twice as in E9. Station 400027, Study 3 validation week (seed
+501) replayed 1x, 2x and 4x (2,016 to 8,064 records), frozen v5 settings at the matched points.
+
+| Method | KB held 1x / 2x / 4x | 4x vs 1x | Records per second, one core (lower of 2 runs) |
+|---|---|---|---|
+| Z-score | 1.55 / 1.55 / 1.54 | 0.99 | 174,000 |
+| HW + threshold | 52 / 50 / 51 | 0.97-0.98 | 162,000 |
+| Vanilla ADWIN | 1.52 / 1.49 / 1.46 | 0.96 | 697,000 |
+| SA-ADWIN v5 | 52 / 51 / 51 | 0.97-0.98 | 113,000 |
+| Hybrid v5 | 51 / 50-51 / 50 | 0.99 | 117,000 |
+
+- **G4 met:** memory does not grow with stream length (4x vs 1x 0.96-0.99); the Holt-Winters
+  methods hold about 50 KB, mostly the 2,016 weekly seasonal terms.
+- **G5 met:** SA-ADWIN processes about 113,000 records per second on one core, 11x the 10,000
+  target; at 5-minute data that is about 9.8 million sensors' worth of readings per 5 minutes.
+- The v5 bounds change no cost: same O(1) Holt-Winters update and amortised O(log W) ADWIN.
+  Z-score's first run (174,000) was slower than its second (545,000); the lower is reported.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
