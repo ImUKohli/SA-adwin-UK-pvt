@@ -784,6 +784,72 @@ pass QC, 30 used).
 - Same no-overfitting rules: bounds fixed now, nothing tuned beyond the shared grids, test weeks
   run once per arm after all three tuned settings are committed.
 
+| E19 | 12-05 | Study 3: v3, v4 (MAD + clip cap) and v5 (+ fixed scaling bounds), one tuning round and one test run each | Tables below; `runs/study3*/test/` | v5 SA-ADWIN has the fewest false alerts and highest precision of all methods, 83% fewer false alerts than Vanilla at higher recall. G3 still fails at the declared point. v4 alone hurt HW + threshold | **Study 3 test result, frozen settings** |
+
+**E19 detail.** Tuned settings frozen in c687929 (v3, v4) and 3a1cbf4 (v5) before any test week
+was opened; then `--split test`, `stats` and `stats --groups` per arm, once, 2026-12-05. Weeks 5-8
+(Aug 8 - Sep 4 2022), seeds 601-605, 30 sensors, 3,600 incidents per arm. The v5 tuning was
+stopped once by a low-memory shutdown and resumed from its save points (finished seeds reused).
+Checks: Z-score and Vanilla ADWIN identical in all arms (validation and test); the split labels
+all 30 sensors as 11 congested and 19 quiet, so the sample is Study 2's.
+
+Validation (week 4, target recall 0.583), pAUC: SA-ADWIN v3 0.623, v4 0.551, **v5 0.738**; HW +
+threshold v3 0.647, v4/v5 0.557; hybrid 0.600 / 0.483 / 0.649; Z-score 0.649; Vanilla 0.164.
+
+Test, at each arm's frozen matched-recall points:
+
+| Method | Recall | Precision | FA [95% CI] | Sudden-drop delay med / p90 | Peak recall |
+|---|---|---|---|---|---|
+| Vanilla ADWIN (all arms) | 0.567 | 0.305 | 1.149 [1.023, 1.278] | 15 / 35 | 0.533 |
+| Z-score (all arms) | 0.656 | 0.678 | 0.277 [0.182, 0.381] | 0 / 0 | 0.548 |
+| HW + threshold v3 | 0.672 | 0.726 | 0.314 [0.178, 0.506] | 0 / 0 | **0.624** |
+| HW + threshold v4 = v5 | **0.701** | 0.615 | 0.598 [0.287, 1.069] | 0 / 0 | 0.619 |
+| SA-ADWIN v3 | 0.593 | 0.581 | 0.381 [0.240, 0.535] | 20 / 25 | 0.515 |
+| SA-ADWIN v4 | 0.609 | 0.564 | 0.418 [0.293, 0.553] | 20 / 25 | 0.557 |
+| **SA-ADWIN v5** | 0.649 | **0.747** | **0.195** [0.128, 0.272] | 25 / 25 | 0.598 |
+| Hybrid v3 / v4 / v5 | 0.592 / 0.631 / 0.577 | 0.546 / 0.686 / 0.622 | 0.631 / 0.387 / 0.476 | 0 / 30, 0 / 0, 0 / 35 | 0.506 / 0.553 / 0.487 |
+
+At the frozen 0.5-budget points: SA-ADWIN v5 0.830 recall at 0.534 FA with sudden-drop delay
+15 / 15 (Vanilla's matched-point delay 15 / 35); HW + threshold v5 0.791 at 0.795; Z-score 0.752 at
+0.462; Vanilla 0.107 at 0.486. SA-ADWIN v3 0.661 at 0.461.
+
+Paired tests within the v5 arm (Holm for secondary): SA-ADWIN vs Vanilla, recall **+0.082
+[0.028, 0.135], p = 0.012**, FA **-0.954 [-1.099, -0.815], p < 0.001** (30/30 sensors); vs HW +
+threshold, recall -0.053 (p = 0.003), FA **-0.402 (p = 0.027)**; vs Z-score, recall -0.007
+(p = 1.000), FA -0.082 [-0.157, -0.013] (p = 0.697). Within v3: SA-ADWIN vs Vanilla FA -0.769
+(p < 0.001); vs HW + threshold and Z-score no FA difference, recall lower (Holm p = 0.016, 0.018).
+
+By sensor type (v5): quiet (19) SA-ADWIN 0.767 recall / 0.157 FA, Z-score 0.760 / 0.152, HW +
+threshold 0.830 / 0.786, Vanilla 0.645 / 1.020; congested (11) SA-ADWIN 0.445 / 0.262, Z-score
+0.476 / 0.492, HW + threshold 0.480 / 0.273, hybrid 0.342 / 0.166, Vanilla 0.432 / 1.373.
+
+Against the goals (v5, test): **G1 met** (83% fewer false alerts than Vanilla, all 30 sensors);
+**G2 met** (recall +8.2 points, significant); **G3 not met** at the declared matched point
+(25 vs 15 min, +67%). At the declared 0.5-budget point SA-ADWIN v5's sudden-drop delay equals
+Vanilla's matched-point delay (15 min), but G3 was declared at the matched point.
+
+Reading E19:
+- **v5 (fixed scaling bounds) is the largest gain in the project.** Against v4, the only change,
+  SA-ADWIN's false alerts fell 53% (0.418 -> 0.195) while recall rose (0.609 -> 0.649) and
+  rush-hour recall rose (0.557 -> 0.598). Validation predicted it (pAUC 0.551 -> 0.738); the test
+  confirmed it (validation -> test FA x1.5, as for other methods).
+- **SA-ADWIN v5 is the best method on false alerts and precision in Study 3**: fewer false alerts
+  than every other method, significantly fewer than HW + threshold v5; tied with Z-score on recall
+  and slightly fewer false alerts (not significant). HW + threshold keeps the highest recall.
+- **The delay target is still missed at the declared point.** The bounds cut false alerts, so the
+  selection rule picked a lower delta (0.2), which is slower. Along the v5 curve, delay reaches
+  15 min from delta 0.5 (recall 0.784, FA 0.316 on test): faster detection costs false alerts,
+  but this is not a declared point and is not used for G3.
+- **v4 alone was not an improvement:** it doubled HW + threshold's false alerts (0.314 -> 0.598)
+  and gave SA-ADWIN more rush-hour recall at slightly more false alerts. MAD spreads are narrower,
+  so more readings look unusual. In v5 the bounds, not MAD, made the difference; whether v3 + bounds
+  alone would do as well was not tested.
+- **Rush hour:** SA-ADWIN v5 beats Vanilla (0.598 vs 0.533) but not HW + threshold (0.624).
+- **Congested sensors:** SA-ADWIN v5 has fewer false alerts than Z-score (0.262 vs 0.492) at
+  slightly lower recall; quiet sensors: SA-ADWIN v5 and Z-score are level.
+- One study, 30 sensors, synthetic incidents; v4 and v5 were designed after seeing Study 2's
+  results, so Study 3 is their only unbiased test.
+
 **Template for new rows:** ID, date, commit, command, config change, split and seeds, result,
 conclusion, status. Failed and negative runs get a row too.
 
