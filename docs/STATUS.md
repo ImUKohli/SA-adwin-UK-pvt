@@ -11,10 +11,10 @@ State: todo / doing / done. Update your row in the same PR as the change.
 | S2 Split | Om | Nov 24 | Cal wk 1-2, val wk 3, test wk 4-6 fixed in config | done |
 | S3 Inject | Om | Nov 24 | labels.csv; 10 random injections look plausible to all 3 | doing (5 drop shapes, 180 val + 540 per test seed; plot review pending) |
 | S4 Replay | Om | Nov 24 | Unit test: no detector can read a future value | done |
-| S5 Holt-Winters (own class) | Jasmit | Nov 24 | Matches statsmodels on a fixed series (m=288, 2016) | done (built by Om; Jasmit to review) |
-| S5 Vanilla ADWIN + SA-ADWIN | Jasmit | Nov 24 | clock=1, [0,1] scaling, robust HW update | done (built by Om; Jasmit to review) |
-| S5 Z-score + HW threshold | Utkarsh | Nov 24 | Pass the shared interface test | done (built by Om; Utkarsh to review) |
-| S6 Filter + S7 Evaluate | Utkarsh | Nov 24 | Same path for all 4; hand-checked on 3-incident toy stream | done (built by Om; Utkarsh to review) |
+| S5 Holt-Winters (own class) | Jasmit | Nov 24 | Matches statsmodels on a fixed series (m=288, 2016) | done (Jasmit, with Utkarsh; v4/v5 options by Om await Jasmit's review) |
+| S5 Vanilla ADWIN + SA-ADWIN | Jasmit | Nov 24 | clock=1, [0,1] scaling, robust HW update | done (Jasmit, with Utkarsh) |
+| S5 Z-score + HW threshold | Utkarsh | Nov 24 | Pass the shared interface test | done (Utkarsh and Jasmit) |
+| S6 Filter + S7 Evaluate | Utkarsh | Nov 24 | Same path for all 4; hand-checked on 3-incident toy stream | done (Utkarsh) |
 | Shared skeleton (contracts.py, fixtures, config) | Om | Nov 18 | Detector + Signal contract, synthetic fixtures | done (needs Jasmit + Utkarsh approval) |
 | **Gate 1** | All | Tue Nov 24 | All 4 methods run on 1 station -> metrics CSV | done (runs; team sign-off pending) |
 | S8 Sweeps on validation week | Jasmit + Utkarsh | Dec 1 | Operating points chosen | done, frozen (v3 final round, rule F12, configs/tuned.yaml, RESEARCH_LOG E12) |

@@ -12,7 +12,7 @@ Contents: 0 Study 1 summary · 1 Question · 2 Data · 3 Incidents · 4 Methods 
 
 ## 0. Study 1 (PEMS-BAY 2017): completed workflow and result
 
-Study 1 is closed as of 2026-12-05 (commit 95559ae). Nothing in it changes from here; a second
+Study 1 is closed as of 2026-12-05 (commit 990fb77). Nothing in it changes from here; a second
 dataset is reported next to it, never in its place. Sections 1-11 hold the detail.
 
 | Step | What we did | Where | Commits |
@@ -21,12 +21,12 @@ dataset is reported next to it, never in its place. Sections 1-11 hold the detai
 | Cleaning | Zeros to missing; fill gaps <= 15 min, flag them; drop sensors < 90% observed; never score or inject on filled readings | 2, F10 | 673d14e, afcb488 |
 | Split | Calibration weeks 1-2, validation 3, test 4-6 | 2 | 673d14e |
 | Incidents | 5 drop shapes x 3 severities x 3 durations, 6 per sensor-week, half in rush hour, >= 12 h apart; seeds 101-105 (val), 201-205 (test) | 3, F7 | 3d8f496 |
-| Methods | Z-score, HW + threshold, Vanilla ADWIN, SA-ADWIN; own Holt-Winters checked against statsmodels | 4 | b8ce9be |
-| Scoring | Drops only, 30-min cooldown; hit = alert in [onset, end + 15 min); false alerts per sensor-day | 5, F3, F11 | 00bffe3 |
-| Selection rule | Fixed before tuning: partial AUC, matched recall to Vanilla's best F1, equal budget | 5, F12 | 72c1043 |
-| Development | v1 -> v2 (bias audit, F13) -> ablation (E11) -> v3 final (F14), all on validation | E7-E12 | c19d584 to 28f76f4 |
-| Test | One run, frozen settings, declared beforehand | E13 | 5c1874b, 824b458 |
-| Statistics | Paired Wilcoxon over 30 sensors, 95% sensor-resampling intervals, Holm for secondary | E14 | ebf9a16, 95559ae |
+| Methods | Z-score, HW + threshold, Vanilla ADWIN, SA-ADWIN; own Holt-Winters checked against statsmodels | 4 | 63535c1 |
+| Scoring | Drops only, 30-min cooldown; hit = alert in [onset, end + 15 min); false alerts per sensor-day | 5, F3, F11 | a9bc5da |
+| Selection rule | Fixed before tuning: partial AUC, matched recall to Vanilla's best F1, equal budget | 5, F12 | 5a418ad |
+| Development | v1 -> v2 (bias audit, F13) -> ablation (E11) -> v3 final (F14), all on validation | E7-E12 | 4344dc0 to 02fc248 |
+| Test | One run, frozen settings, declared beforehand | E13 | 864eac0, ad7ca22 |
+| Statistics | Paired Wilcoxon over 30 sensors, 95% sensor-resampling intervals, Holm for secondary | E14 | 5ff567a, 990fb77 |
 
 **Result (test, E13-E14).** SA-ADWIN vs Vanilla ADWIN: false alerts 0.272 vs 0.993 per sensor-day,
 lower on all 30 sensors (p < 0.0001); recall 0.564 vs 0.532, no significant difference (interval
@@ -171,7 +171,7 @@ Status: **exploratory** (guides design, do not cite) · **preliminary** (reprodu
 | E5 | 11-21 | Does everything run end to end (Gate 1)? | 1 sensor, 4 methods, metrics CSV written | Pipeline works; 6 incidents say nothing about quality | preliminary |
 | E6 | 11-21 | First sweep, validation week, 30 sensors, 180 incidents | Table below | Hypothesis supported against Vanilla ADWIN; simpler baselines better | preliminary |
 
-**E6 detail.** Commit a406f2b, `python scripts/run_experiment.py --config configs/base.yaml`, seed 101.
+**E6 detail.** Commit 24d15ae, `python scripts/run_experiment.py --config configs/base.yaml`, seed 101.
 FA = false alerts per station-day. Latency = median minutes. Nothing tuned.
 
 | Z-score thr | Recall | Prec. | FA | Lat. | | HW thr | Recall | Prec. | FA | Lat. |
@@ -204,7 +204,7 @@ Reading E6:
 
 | E7 | 11-29 | Tuning by rule F12 | Table below; settings in `configs/tuned.yaml` | SA-ADWIN beats Vanilla ADWIN on false alerts at almost equal recall; simple baselines still ahead | preliminary (validation) |
 
-**E7 detail.** Commit 614427a, `python scripts/run_experiment.py --tune`, then
+**E7 detail.** Commit 457e0ba, `python scripts/run_experiment.py --tune`, then
 `--settings configs/tuned.yaml` for the curves. Validation week, seeds 101-105, 30 sensors, 900
 incidents, counts pooled. Chosen settings:
 
@@ -292,7 +292,7 @@ and tested.
 
 | E10 | 11-29 | v2 retuning (F13), same rule F12 | Tables below; settings in `configs/tuned.yaml` (v1 kept as `configs/tuned_v1.yaml`) | SA-ADWIN improved most: 79% fewer false alerts than Vanilla at target recall. HW + threshold now best overall | preliminary (validation) |
 
-**E10 detail.** Commit 48b6a29, `run_experiment.py --tune`, then `--settings` for each file.
+**E10 detail.** Commit bb25059, `run_experiment.py --tune`, then `--settings` for each file.
 Validation, seeds 101-105, 900 incidents. Balanced = recall with abrupt and gradual incidents 50/50.
 
 | Method | pAUC v1 -> v2 | v2 setting | Changed? |
@@ -340,7 +340,7 @@ must reproduce E10 (pAUC 0.566, 0.672, 0.166).
 
 | E11 | 11-29 | What causes SA-ADWIN's v2 gain? | Table below; base rows reproduce E10 exactly | Per-hour spread, robust update and checking every reading matter most; the daily pattern helps modestly; alpha 0.3 is a true optimum | preliminary (validation) |
 
-**E11 detail.** Commit c40c0ea, `run_experiment.py --ablate --settings configs/tuned.yaml`.
+**E11 detail.** Commit 004a8ff, `run_experiment.py --ablate --settings configs/tuned.yaml`.
 FA = fewest false alerts per station-day reaching recall 0.522 (or "misses" if none does).
 
 | Variant (one change) | SA-ADWIN pAUC | FA at target | HW + threshold pAUC | FA at target |
@@ -389,7 +389,7 @@ After v3, no method changes until the test run.
 
 | E12 | 11-29 | v3, the final round (F14) | Tables below; `configs/tuned.yaml` (v2 kept as `tuned_v2.yaml`) | Small gains for SA-ADWIN and HW + threshold; the hybrid meets G3 with 91% fewer false alerts than Vanilla | preliminary (validation) |
 
-**E12 detail.** Commit 2a62834, `--tune` then `--settings configs/tuned.yaml`. Validation, seeds
+**E12 detail.** Commit 6df956b, `--tune` then `--settings configs/tuned.yaml`. Validation, seeds
 101-105, 900 incidents. Run time 65 min: SA-ADWIN's first seed took 35 min (normally about 2) because
 the computer ran out of memory (0.2 of 7.7 GB free); timing every SA-ADWIN setting on all 30
 sensors found nothing slow, and later seeds took about 2 min each. Results are unaffected.
@@ -437,7 +437,7 @@ Reading E12:
 
 | E13 | 12-05 | One-time test run (declared above) | Tables below | Main hypothesis holds on unseen weeks; HW + threshold overfit most; no CIs yet | **test result, frozen settings** |
 
-**E13 detail.** Commit 5c1874b, `python scripts/run_experiment.py --split test --settings
+**E13 detail.** Commit 864eac0, `python scripts/run_experiment.py --split test --settings
 configs/tuned.yaml`, 10:45-10:50 on 2026-12-05. Weeks 4-6, seeds 201-205, 30 sensors, 2,700
 incidents, about 3,150 station-days. Run once; nothing changed afterwards.
 
@@ -483,7 +483,7 @@ HW + threshold vs Z-score. Code: `python -m sa_adwin.eval.stats`.
 
 | E14 | 12-05 | Which test differences are real? | Tables below | Hypothesis confirmed: false-alert cut significant on all 30 sensors, recall no worse (non-inferior at 5 points). SA-ADWIN significantly worse than Z-score and HW + threshold on false alerts | **test result** |
 
-**E14 detail.** Commit ebf9a16, `python -m sa_adwin.eval.stats --split test`. 30 sensors, seeds
+**E14 detail.** Commit 5ff567a, `python -m sa_adwin.eval.stats --split test`. 30 sensors, seeds
 summed per sensor, 95% intervals from 10,000 sensor resamples.
 
 | Method | Recall [95% CI] | False alerts per sensor-day [95% CI] | Precision |
@@ -567,7 +567,7 @@ declared tuning round is therefore still unused.
 
 | E16 | 12-05 | Do Study 1's frozen settings transfer to Study 2's test weeks? (F16) | Tables below; `runs/study2_transfer/test/` | Yes for the main hypothesis: SA-ADWIN cuts false alerts 74% vs Vanilla at higher recall, as in E13. SA-ADWIN is no longer worse than the simple baselines | **transfer result, frozen Study 1 settings** |
 
-**E16 detail.** Commit 559de49, the two commands in the declaration, run once on 2026-12-05. Study 2
+**E16 detail.** Commit 74fa457, the two commands in the declaration, run once on 2026-12-05. Study 2
 weeks 5-8, seeds 401-405, 30 sensors, 3,600 incidents (50% abrupt, 50% rush hour). Nothing changed
 afterwards. Intervals: bootstrap over sensors, seeds summed per sensor (E14).
 
@@ -622,7 +622,7 @@ Reading E16:
 
 | E17 | 12-05 | Study 2's one tuning round (F15) | Tables below; `configs/tuned_study2.yaml` | SA-ADWIN 87% fewer false alerts than Vanilla at equal recall on week 4; HW + threshold best; G3 still fails | preliminary (validation) |
 
-**E17 detail.** Commit 4b622c2, `python scripts/run_experiment.py --config configs/study2.yaml
+**E17 detail.** Commit 9bab4af, `python scripts/run_experiment.py --config configs/study2.yaml
 --tune` (25 min), then `--settings configs/tuned_study2.yaml` for the points. Validation week 4,
 seeds 301-305, 30 sensors, 900 incidents. v3 grids and rule F12 unchanged; one round, no method
 changes. Settings frozen in `configs/tuned_study2.yaml` from here.
@@ -675,7 +675,7 @@ Reading E17:
 
 | E18 | 12-05 | Study 2 one-time test run (declared above) | Tables below; `runs/study2/test/` | Main hypothesis replicates: SA-ADWIN 74% fewer false alerts than Vanilla at equal recall, as in Study 1. SA-ADWIN not significantly different from the simple baselines. G3 fails | **Study 2 test result, frozen settings** |
 
-**E18 detail.** Commit 4cf47b7 (pushed before running), the two commands in the declaration, run
+**E18 detail.** Commit b29e8b6 (pushed before running), the two commands in the declaration, run
 once on 2026-12-05. Weeks 5-8, seeds 401-405, 30 sensors, 3,600 incidents. Nothing changed
 afterwards. Intervals: bootstrap over sensors, seeds summed per sensor (E14).
 
@@ -786,7 +786,7 @@ pass QC, 30 used).
 
 | E19 | 12-05 | Study 3: v3, v4 (MAD + clip cap) and v5 (+ fixed scaling bounds), one tuning round and one test run each | Tables below; `runs/study3*/test/` | v5 SA-ADWIN has the fewest false alerts and highest precision of all methods, 83% fewer false alerts than Vanilla at higher recall. G3 still fails at the declared point. v4 alone hurt HW + threshold | **Study 3 test result, frozen settings** |
 
-**E19 detail.** Tuned settings frozen in c687929 (v3, v4) and 3a1cbf4 (v5) before any test week
+**E19 detail.** Tuned settings frozen in 126da39 (v3, v4) and ee518b2 (v5) before any test week
 was opened; then `--split test`, `stats` and `stats --groups` per arm, once, 2026-12-05. Weeks 5-8
 (Aug 8 - Sep 4 2022), seeds 601-605, 30 sensors, 3,600 incidents per arm. The v5 tuning was
 stopped once by a low-memory shutdown and resumed from its save points (finished seeds reused).
