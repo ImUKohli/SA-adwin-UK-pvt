@@ -906,17 +906,21 @@ conclusion, status. Failed and negative runs get a row too.
 
 ## 10. Paper map
 
+**Main study: Study 3 (E19), decided 2026-12-05 (F19).** Studies 1, 2 and the transfer test are
+reported in one replication table next to it, never left out.
+
 | Section | Source here | State |
 |---|---|---|
 | Introduction, hypothesis | 1 | ready to draft |
 | Related work | 11 | references must be read and checked |
-| Data and incident injection | 2, 3 | ready to draft; sensor rule open |
-| Methods | 4 | ready to draft; tuned settings pending |
-| Experimental setup | 5 | operating-point rule pending |
-| Results: trade-off curves, matched-recall table, per-shape | 6 | test done (E13) with intervals and tests (E14): paper-ready |
-| Ablations: robust on/off, m 288/2016, clock 1/32, additive vs multiplicative HW | 6 | done on validation (E11); multiplicative HW not built |
-| Memory and throughput (G4, G5) | 6 | validation done (E9) |
-| Discussion, limitations | 7, 8 | ready to draft |
+| Data and incident injection | 2, 3; Study 3 data in E19 (D4 2022, Jul 11 - Sep 4, 30 sensors) | ready to draft |
+| Methods | 4; v4 and v5 options (F17, F18) | ready to draft; Jasmit review of v4/v5 code pending |
+| Experimental setup | 5; E19 declaration and amendment | ready to draft |
+| **Main results: Study 3, arms v3 / v4 / v5** (matched-recall table, budget points, tests, by sensor type) | E19 | **test done: paper-ready** |
+| Replication table: Study 1 (E13, E14), transfer (E16), Study 2 (E18) | E13, E14, E16, E18 | paper-ready |
+| Ablations: robust on/off, m 288/2016, clock 1/32 | E11 (Study 1, validation) | done on validation; multiplicative HW not built |
+| Memory and throughput (G4, G5) | E9 | validation done |
+| Discussion, limitations | 7, 8; E19 reading (v4/v5 designed after Study 2; G3 not met) | ready to draft |
 
 ## 11. References
 
