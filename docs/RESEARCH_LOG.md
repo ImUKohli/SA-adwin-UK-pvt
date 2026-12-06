@@ -930,6 +930,11 @@ conclusion, status. Failed and negative runs get a row too.
 **Main study: Study 3 (E19), decided 2026-12-05 (F19).** Studies 1, 2 and the transfer test are
 reported in one replication table next to it, never left out.
 
+**Report draft: [REPORT.md](REPORT.md) (2026-12-06, owner's decision).** Two studies in the main
+text: Study 1 (E13, E14) and Study 3's v5 arm, called "Study 2" there. The methods section states
+that v5 was designed after the Study 2 (E18) test run; Appendix A lists every test run (E13, E16,
+E18, E19 v3/v4/v5).
+
 | Section | Source here | State |
 |---|---|---|
 | Introduction, hypothesis | 1 | ready to draft |
@@ -940,7 +945,7 @@ reported in one replication table next to it, never left out.
 | **Main results: Study 3, arms v3 / v4 / v5** (matched-recall table, budget points, tests, by sensor type) | E19 | **test done: paper-ready** |
 | Replication table: Study 1 (E13, E14), transfer (E16), Study 2 (E18) | E13, E14, E16, E18 | paper-ready |
 | Ablations: robust on/off, m 288/2016, clock 1/32 | E11 (Study 1, validation) | done on validation; multiplicative HW not built |
-| Memory and throughput (G4, G5) | E9 | validation done |
+| Memory and throughput (G4, G5) | E20 (v5 settings, Study 3 validation week); E9 for Study 1 | paper-ready: memory flat 1x-4x, SA-ADWIN 113,000 records/s |
 | Discussion, limitations | 7, 8; E19 reading (v4/v5 designed after Study 2; G3 not met) | ready to draft |
 
 ## 11. References

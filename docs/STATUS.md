@@ -24,7 +24,7 @@ State: todo / doing / done. Update your row in the same PR as the change.
 | Ablations, memory 1x/2x/4x, throughput | Jasmit | Dec 4 | Robust update, 288 vs 2016, clock 1 vs 32 | done on validation (E9 memory/throughput, E11 ablations); test-week versions with the test run |
 | Demo plot + README | Om | Dec 4 | One station, alerts from 4 methods | todo |
 | **Code freeze** | All | Fri Dec 4 | No method changes after this | todo |
-| S9 Report + slides | All | Dec 7 | Every number traces to a results file | todo |
+| S9 Report + slides | All | Dec 7 | Every number traces to a results file | doing (docs/REPORT.md drafted: Study 1 + Study 3 v5, all runs in Appendix A; related work and slides todo) |
 | Submit | All | Tue Dec 8 | Wed Dec 9 is buffer | todo |
 | **Study 2** (Mendeley PeMS D4 2022, F15) | Om | Dec 8 | Same pipeline, declared fixes, one tuning round, one test run | doing (data ready, E15; transfer test done, E16: main result holds; congested/quiet split pending; tuned once, E17, configs/tuned_study2.yaml frozen; test run done, E18: main result replicates, G3 fails; congested/quiet split done) |
 | **Study 3** (fresh 2022 weeks; v3, v4 spreads, v5 + scaling bounds; F17, F18) | Om | Dec 8 | All 3 arms tuned once, one test run each, E19 logged; Jasmit reviews holt_winters.py and sa_adwin.py | done (E19: v5 SA-ADWIN fewest false alerts of all methods; G1, G2 met; G3 not met at declared point); Jasmit review pending |
